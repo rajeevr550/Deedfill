@@ -1,0 +1,83 @@
+{
+  "entities": {
+    "RegisteredDeed": {
+      "title": "RegisteredDeed",
+      "description": "Structured property deed record extracted via AI and edited by the authenticated owner for website auto-fill.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Display title for this deed record (1-140 chars)." },
+        "deedType": {
+          "type": "string",
+          "enum": ["SALE_DEED", "GIFT_DEED", "LEASE_DEED", "MORTGAGE_DEED", "POWER_OF_ATTORNEY", "PARTITION_DEED", "WILL_DEED", "OTHER"],
+          "description": "Classification of the registered deed."
+        },
+        "registrationNumber": { "type": "string" },
+        "registrationDate": { "type": "string" },
+        "executionDate": { "type": "string" },
+        "bookNumber": { "type": "string" },
+        "volumeNumber": { "type": "string" },
+        "pageNumber": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "sellerFatherOrSpouse": { "type": "string" },
+        "sellerRelation": { "type": "string" },
+        "sellerAddress": { "type": "string" },
+        "sellerPan": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "buyerFatherOrSpouse": { "type": "string" },
+        "buyerRelation": { "type": "string" },
+        "buyerMobile": { "type": "string" },
+        "buyerEmail": { "type": "string" },
+        "buyerAddress": { "type": "string" },
+        "buyerPan": { "type": "string" },
+        "propertyType": { "type": "string" },
+        "propertyAddress": { "type": "string" },
+        "plotOrSurveyNumber": { "type": "string" },
+        "khataOrGataNumber": { "type": "string" },
+        "areaSqFtOrSqM": { "type": "string" },
+        "wardOrVillage": { "type": "string" },
+        "tehsilOrTaluka": { "type": "string" },
+        "district": { "type": "string" },
+        "state": { "type": "string" },
+        "pinCode": { "type": "string" },
+        "considerationAmount": { "type": "string" },
+        "marketValue": { "type": "string" },
+        "stampDutyAmount": { "type": "string" },
+        "registrationFeeAmount": { "type": "string" },
+        "subRegistrarOffice": { "type": "string" },
+        "witness1Name": { "type": "string" },
+        "witness2Name": { "type": "string" },
+        "boundaries": { "type": "string" },
+        "confidenceNotes": { "type": "string" },
+        "sourceFileName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create/update." }
+      },
+      "required": ["title", "deedType", "createdAt", "updatedAt"]
+    },
+    "PortalTemplate": {
+      "title": "PortalTemplate",
+      "description": "Saved website URL and custom deed-field to HTML input selector/label mapping rules.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Template name (1-120 chars)." },
+        "url": { "type": "string", "description": "Target portal URL (https/http)." },
+        "domain": { "type": "string", "description": "Extracted hostname for automatic matching." },
+        "notes": { "type": "string", "description": "Optional helper note for filling this portal." },
+        "mappings": { "type": "object", "description": "Map of deedFieldKey to HTML name/id/label/CSS selector hint." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create/update." }
+      },
+      "required": ["name", "url", "domain", "mappings", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/deeds/{deedId}": {
+      "schema": { "$ref": "RegisteredDeed" },
+      "description": "Private user-scoped collection of extracted registered property deeds."
+    },
+    "/users/{userId}/portal_templates/{templateId}": {
+      "schema": { "$ref": "PortalTemplate" },
+      "description": "Private user-scoped website auto-fill field mapping templates."
+    }
+  }
+}

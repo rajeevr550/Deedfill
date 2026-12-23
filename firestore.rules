@@ -1,0 +1,155 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidDeedType(value) {
+      return value in [
+        'SALE_DEED',
+        'GIFT_DEED',
+        'LEASE_DEED',
+        'MORTGAGE_DEED',
+        'POWER_OF_ATTORNEY',
+        'PARTITION_DEED',
+        'WILL_DEED',
+        'OTHER'
+      ];
+    }
+
+    function isValidDeed(d) {
+      return d.title is string && d.title.size() >= 1 && d.title.size() <= 140 &&
+             d.deedType is string && isValidDeedType(d.deedType) &&
+             d.createdAt is timestamp && d.createdAt <= request.time &&
+             d.updatedAt is timestamp && d.updatedAt <= request.time &&
+             d.keys().hasAll(['title', 'deedType', 'createdAt', 'updatedAt']) &&
+             d.keys().hasOnly([
+               'title', 'deedType', 'createdAt', 'updatedAt',
+               'registrationNumber', 'registrationDate', 'executionDate',
+               'bookNumber', 'volumeNumber', 'pageNumber',
+               'sellerName', 'sellerFatherOrSpouse', 'sellerRelation', 'sellerAddress', 'sellerPan',
+               'buyerName', 'buyerFatherOrSpouse', 'buyerRelation', 'buyerMobile', 'buyerEmail', 'buyerAddress', 'buyerPan',
+               'propertyType', 'propertyAddress', 'plotOrSurveyNumber', 'khataOrGataNumber',
+               'areaSqFtOrSqM', 'wardOrVillage', 'tehsilOrTaluka', 'district', 'state', 'pinCode',
+               'considerationAmount', 'marketValue', 'stampDutyAmount', 'registrationFeeAmount',
+               'subRegistrarOffice', 'witness1Name', 'witness2Name', 'boundaries',
+               'confidenceNotes', 'sourceFileName'
+             ]) &&
+             (!('registrationNumber' in d) || (d.registrationNumber is string && d.registrationNumber.size() <= 120)) &&
+             (!('registrationDate' in d) || (d.registrationDate is string && d.registrationDate.size() <= 60)) &&
+             (!('executionDate' in d) || (d.executionDate is string && d.executionDate.size() <= 60)) &&
+             (!('bookNumber' in d) || (d.bookNumber is string && d.bookNumber.size() <= 60)) &&
+             (!('volumeNumber' in d) || (d.volumeNumber is string && d.volumeNumber.size() <= 60)) &&
+             (!('pageNumber' in d) || (d.pageNumber is string && d.pageNumber.size() <= 60)) &&
+             (!('sellerName' in d) || (d.sellerName is string && d.sellerName.size() <= 200)) &&
+             (!('sellerFatherOrSpouse' in d) || (d.sellerFatherOrSpouse is string && d.sellerFatherOrSpouse.size() <= 200)) &&
+             (!('sellerRelation' in d) || (d.sellerRelation is string && d.sellerRelation.size() <= 40)) &&
+             (!('sellerAddress' in d) || (d.sellerAddress is string && d.sellerAddress.size() <= 600)) &&
+             (!('sellerPan' in d) || (d.sellerPan is string && d.sellerPan.size() <= 40)) &&
+             (!('buyerName' in d) || (d.buyerName is string && d.buyerName.size() <= 200)) &&
+             (!('buyerFatherOrSpouse' in d) || (d.buyerFatherOrSpouse is string && d.buyerFatherOrSpouse.size() <= 200)) &&
+             (!('buyerRelation' in d) || (d.buyerRelation is string && d.buyerRelation.size() <= 40)) &&
+             (!('buyerMobile' in d) || (d.buyerMobile is string && d.buyerMobile.size() <= 20)) &&
+             (!('buyerEmail' in d) || (d.buyerEmail is string && d.buyerEmail.size() <= 120)) &&
+             (!('buyerAddress' in d) || (d.buyerAddress is string && d.buyerAddress.size() <= 600)) &&
+             (!('buyerPan' in d) || (d.buyerPan is string && d.buyerPan.size() <= 40)) &&
+             (!('propertyType' in d) || (d.propertyType is string && d.propertyType.size() <= 120)) &&
+             (!('propertyAddress' in d) || (d.propertyAddress is string && d.propertyAddress.size() <= 700)) &&
+             (!('plotOrSurveyNumber' in d) || (d.plotOrSurveyNumber is string && d.plotOrSurveyNumber.size() <= 160)) &&
+             (!('khataOrGataNumber' in d) || (d.khataOrGataNumber is string && d.khataOrGataNumber.size() <= 160)) &&
+             (!('areaSqFtOrSqM' in d) || (d.areaSqFtOrSqM is string && d.areaSqFtOrSqM.size() <= 120)) &&
+             (!('wardOrVillage' in d) || (d.wardOrVillage is string && d.wardOrVillage.size() <= 160)) &&
+             (!('tehsilOrTaluka' in d) || (d.tehsilOrTaluka is string && d.tehsilOrTaluka.size() <= 160)) &&
+             (!('district' in d) || (d.district is string && d.district.size() <= 120)) &&
+             (!('state' in d) || (d.state is string && d.state.size() <= 120)) &&
+             (!('pinCode' in d) || (d.pinCode is string && d.pinCode.size() <= 20)) &&
+             (!('considerationAmount' in d) || (d.considerationAmount is string && d.considerationAmount.size() <= 80)) &&
+             (!('marketValue' in d) || (d.marketValue is string && d.marketValue.size() <= 80)) &&
+             (!('stampDutyAmount' in d) || (d.stampDutyAmount is string && d.stampDutyAmount.size() <= 80)) &&
+             (!('registrationFeeAmount' in d) || (d.registrationFeeAmount is string && d.registrationFeeAmount.size() <= 80)) &&
+             (!('subRegistrarOffice' in d) || (d.subRegistrarOffice is string && d.subRegistrarOffice.size() <= 200)) &&
+             (!('witness1Name' in d) || (d.witness1Name is string && d.witness1Name.size() <= 200)) &&
+             (!('witness2Name' in d) || (d.witness2Name is string && d.witness2Name.size() <= 200)) &&
+             (!('boundaries' in d) || (d.boundaries is string && d.boundaries.size() <= 600)) &&
+             (!('confidenceNotes' in d) || (d.confidenceNotes is string && d.confidenceNotes.size() <= 800)) &&
+             (!('sourceFileName' in d) || (d.sourceFileName is string && d.sourceFileName.size() <= 240));
+    }
+
+    function isValidPortalTemplate(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.url is string && data.url.size() >= 1 && data.url.size() <= 500 &&
+             data.url.matches('^https?://.*') &&
+             data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 253 &&
+             isOptString(data, 'notes', 500) &&
+             data.mappings is map && data.mappings.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User-Scoped Registered Deeds ---
+    match /users/{userId}/deeds/{deedId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(deedId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(deedId) &&
+                       isValidDeed(incoming());
+
+      allow update: if isValidDeed(incoming()) &&
+                       isOwner(userId) &&
+                       isValidId(deedId) &&
+                       incoming().createdAt == existing().createdAt &&
+                       !('createdAt' in incoming().diff(existing()).affectedKeys());
+
+      allow delete: if isOwner(userId) && isValidId(deedId);
+    }
+
+    // --- User-Scoped Website Portal Field Mapping Templates ---
+    match /users/{userId}/portal_templates/{templateId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(templateId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(templateId) &&
+                       isValidPortalTemplate(incoming()) &&
+                       incoming().keys().hasAll(['name', 'url', 'domain', 'mappings', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'url', 'domain', 'notes', 'mappings', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidPortalTemplate(incoming()) &&
+                       isOwner(userId) &&
+                       isValidId(templateId) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'url', 'domain', 'notes', 'mappings', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(templateId);
+    }
+  }
+}

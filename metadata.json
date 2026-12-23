@@ -1,0 +1,6 @@
+{
+  "name": "DeedFill",
+  "description": "Upload registered property deeds, extract fields with AI, and auto-fill registration websites.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

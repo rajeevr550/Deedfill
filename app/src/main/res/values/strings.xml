@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">DeedFill</string>
+    <string name="nav_deeds">Deeds</string>
+    <string name="nav_autofill">Auto-Fill</string>
+    <string name="nav_templates">Templates</string>
+    <string name="auth_tagline">Upload a registered deed, extract every field with AI, and auto-fill registration websites in one tap.</string>
+    <string name="auth_signin_google">Sign in with Google</string>
+    <string name="upload_deed">Upload Deed</string>
+    <string name="pick_pdf">Pick PDF / File</string>
+    <string name="pick_photos">Pick Photos</string>
+    <string name="empty_deeds_title">No Registered Deeds Yet</string>
+    <string name="empty_deeds_subtitle">Upload a Sale Deed, Gift Deed, or scanned PDF in English or Hindi. DeedFill extracts all details automatically.</string>
+    <string name="autofill_now">Auto-Fill Now</string>
+    <string name="demo_portal_label">Demo Portal</string>
+    <string name="save_deed">Save Deed</string>
+    <string name="sign_out">Sign Out</string>
+</resources>
