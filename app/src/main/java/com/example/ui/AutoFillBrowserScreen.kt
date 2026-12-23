@@ -93,8 +93,8 @@ import kotlin.math.roundToInt
 private const val DESKTOP_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
-// Unlocks pinch zoom in & out even on sites that lock viewport with user-scalable=no
-private const val UNLOCK_ZOOM_JS = """
+// Unlocks full zoom out & in with true desktop width (1180px) so wide Bihar Bhumi tables fit completely on phone screens
+private const val UNLOCK_ZOOM_JS_DESKTOP = """
 (function() {
   try {
     var meta = document.querySelector('meta[name="viewport"]');
@@ -103,7 +103,33 @@ private const val UNLOCK_ZOOM_JS = """
       meta.name = 'viewport';
       document.head.appendChild(meta);
     }
-    meta.setAttribute('content', 'width=device-width, initial-scale=0.65, minimum-scale=0.25, maximum-scale=5.0, user-scalable=yes');
+    meta.setAttribute('content', 'width=1180, minimum-scale=0.1, maximum-scale=5.0, user-scalable=yes');
+  } catch (e) {}
+})();
+"""
+
+private const val UNLOCK_ZOOM_JS_MOBILE = """
+(function() {
+  try {
+    var meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'viewport';
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', 'width=device-width, initial-scale=0.85, minimum-scale=0.25, maximum-scale=5.0, user-scalable=yes');
+  } catch (e) {}
+})();
+"""
+
+private fun buildCssZoomJs(percent: Int): String = """
+(function() {
+  try {
+    var z = ${percent / 100.0};
+    document.documentElement.style.zoom = String(z);
+    if (document.body) {
+      document.body.style.transformOrigin = '0 0';
+    }
   } catch (e) {}
 })();
 """
@@ -120,7 +146,7 @@ class PersistentBrowserState(
     var currentUrl: String = initialUrl
     var isLoading: Boolean = false
     var desktopMode: Boolean = true
-    var zoomPercent: Int = 100
+    var zoomPercent: Int = 70
     var onPageStateChanged: (() -> Unit)? = null
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -166,21 +192,24 @@ class PersistentBrowserState(
                 if (!url.isNullOrBlank() && url != "about:blank") {
                     currentUrl = url
                 }
-                // Always allow full pinch zoom in & out on portal pages
-                view?.evaluateJavascript(UNLOCK_ZOOM_JS, null)
-                @Suppress("DEPRECATION")
-                val scale = view?.scale ?: 1f
-                if (scale > 0f) {
-                    zoomPercent = (scale * 100f).roundToInt().coerceIn(25, 500)
+                // Apply true desktop viewport (1180px) so the full Bihar Bhumi form fits horizontally
+                val vpJs = if (desktopMode) UNLOCK_ZOOM_JS_DESKTOP else UNLOCK_ZOOM_JS_MOBILE
+                view?.evaluateJavascript(vpJs, null)
+                view?.evaluateJavascript(buildCssZoomJs(zoomPercent), null)
+                // Fit overview width automatically for Desktop mode
+                if (desktopMode) {
+                    var tries = 0
+                    while (view?.canZoomOut() == true && tries < 10) {
+                        view.zoomOut()
+                        tries++
+                    }
                 }
                 onPageStateChanged?.invoke()
             }
 
             override fun onScaleChanged(view: WebView?, oldScale: Float, newScale: Float) {
-                if (newScale > 0f) {
-                    zoomPercent = (newScale * 100f).roundToInt().coerceIn(25, 500)
-                    onPageStateChanged?.invoke()
-                }
+                // Keep zoom badge synced to user's explicit zoom control percent
+                onPageStateChanged?.invoke()
             }
         }
     }
@@ -227,33 +256,34 @@ class PersistentBrowserState(
     }
 
     fun zoomIn() {
+        zoomPercent = (zoomPercent + 15).coerceAtMost(250)
+        webView.evaluateJavascript(buildCssZoomJs(zoomPercent), null)
         webView.zoomIn()
-        @Suppress("DEPRECATION")
-        val s = webView.scale
-        if (s > 0f) zoomPercent = (s * 100f).roundToInt().coerceIn(25, 500)
         onPageStateChanged?.invoke()
     }
 
     fun zoomOut() {
-        webView.zoomOut()
-        @Suppress("DEPRECATION")
-        val s = webView.scale
-        if (s > 0f) zoomPercent = (s * 100f).roundToInt().coerceIn(25, 500)
+        zoomPercent = (zoomPercent - 15).coerceAtLeast(30)
+        webView.evaluateJavascript(buildCssZoomJs(zoomPercent), null)
+        var tries = 0
+        while (webView.canZoomOut() && tries < 2) {
+            webView.zoomOut()
+            tries++
+        }
         onPageStateChanged?.invoke()
     }
 
     fun resetZoom() {
+        zoomPercent = if (desktopMode) 70 else 100
         webView.settings.textZoom = 100
-        webView.setInitialScale(0)
-        // Zoom smoothly out to overview width without reloading form data
+        val vpJs = if (desktopMode) UNLOCK_ZOOM_JS_DESKTOP else UNLOCK_ZOOM_JS_MOBILE
+        webView.evaluateJavascript(vpJs, null)
+        webView.evaluateJavascript(buildCssZoomJs(zoomPercent), null)
         var attempts = 0
-        while (webView.canZoomOut() && attempts < 8) {
+        while (webView.canZoomOut() && attempts < 10) {
             webView.zoomOut()
             attempts++
         }
-        @Suppress("DEPRECATION")
-        val s = webView.scale
-        if (s > 0f) zoomPercent = (s * 100f).roundToInt().coerceIn(25, 500)
         onPageStateChanged?.invoke()
     }
 
@@ -661,23 +691,26 @@ fun AutoFillBrowserScreen(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        // Auto-Fill Result Banner
+        // Auto-Fill Result Banner (high-contrast text + explicit Hide button)
         AnimatedVisibility(visible = lastResult != null) {
             val res = lastResult
             if (res != null) {
+                val isSuccess = res.error == null && res.filledCount > 0
+                val bannerBg = if (isSuccess) EmeraldSuccessContainer else MaterialTheme.colorScheme.secondaryContainer
+                val bannerFg = if (isSuccess) EmeraldSuccess else MaterialTheme.colorScheme.onSecondaryContainer
                 Surface(
-                    color = if (res.error == null && res.filledCount > 0) EmeraldSuccessContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    color = bannerBg,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
                             contentDescription = null,
-                            tint = if (res.error == null && res.filledCount > 0) EmeraldSuccess else MaterialTheme.colorScheme.onSecondaryContainer,
+                            tint = bannerFg,
                             modifier = Modifier.size(18.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -685,23 +718,47 @@ fun AutoFillBrowserScreen(
                                 text = res.error ?: if (res.filledCount > 0) {
                                     "Filled ${res.filledCount} field(s) on this tab"
                                 } else {
-                                    "No matching empty fields found — use Copy Fields or save a mapping"
+                                    "No matching empty fields found — use Copy or a mapping"
                                 },
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (res.error == null && res.filledCount > 0) EmeraldSuccess else MaterialTheme.colorScheme.onSecondaryContainer
+                                color = bannerFg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (res.matchedLabels.isNotEmpty()) {
                                 Text(
                                     text = res.matchedLabels.joinToString(", "),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
+                                    color = bannerFg.copy(alpha = 0.85f),
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        IconButton(onClick = onDismissResult) {
-                            Icon(Icons.Filled.Close, contentDescription = "Dismiss")
+                        OutlinedButton(
+                            onClick = onDismissResult,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, bannerFg.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(36.dp)
+                                .testTag("dismiss_autofill_banner_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Hide filled fields banner",
+                                tint = bannerFg,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Hide",
+                                color = bannerFg,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }
@@ -737,13 +794,13 @@ fun AutoFillBrowserScreen(
                 FilterChip(
                     selected = onlyFillEmpty,
                     onClick = { onlyFillEmpty = !onlyFillEmpty },
-                    label = { Text("Only Empty", maxLines = 1) }
+                    label = { Text("Only Empty", maxLines = 1, softWrap = false) }
                 )
                 OutlinedButton(
                     onClick = { showCopySheet = true },
                     enabled = effectiveDeed != null,
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier
                         .height(48.dp)
                         .testTag("copy_fields_sheet_button")
@@ -769,6 +826,7 @@ fun AutoFillBrowserScreen(
                         }
                     },
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -777,7 +835,7 @@ fun AutoFillBrowserScreen(
                     Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (effectiveDeed == null) "Upload Deed" else "Auto-Fill Tab",
+                        text = if (effectiveDeed == null) "Upload" else "Auto-Fill",
                         maxLines = 1,
                         softWrap = false
                     )
