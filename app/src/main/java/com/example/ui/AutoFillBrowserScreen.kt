@@ -137,58 +137,116 @@ private fun buildCssZoomJs(percent: Int): String = """
 """
 
 // Safe, non-mutating popup fitter: NEVER re-parents DOM nodes, NEVER runs a MutationObserver,
-// NEVER alters html/body overflow, and ONLY adjusts an already-visible Bihar Bhumi Plot Details modal.
+// NEVER alters html/body overflow, and ONLY centers an already-visible Bihar Bhumi modal (including inside iframes).
 private const val SAFE_FIT_VISIBLE_MODAL_JS = """
 (function() {
   try {
-    function isTrulyVisible(el) {
+    function isVisible(el, win) {
       if (!el || !el.getBoundingClientRect) return false;
-      var cs = window.getComputedStyle(el);
+      var cs = (win || window).getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') === 0) return false;
       var r = el.getBoundingClientRect();
-      return r.width > 120 && r.height > 60;
+      return r.width > 120 && r.height > 40;
     }
 
-    var tables = document.querySelectorAll('table');
-    for (var i = 0; i < tables.length; i++) {
-      var tbl = tables[i];
-      if (!isTrulyVisible(tbl)) continue;
-      var txt = (tbl.innerText || tbl.textContent || '');
-      var isPlotTable = (
-        (txt.indexOf('खाता') !== -1 || txt.indexOf('खेसरा') !== -1) &&
-        (txt.indexOf('चौहद्दी') !== -1 || txt.indexOf('Transacted') !== -1 || txt.indexOf('डिसमील') !== -1)
-      );
-      if (!isPlotTable) continue;
+    function clampContainer(el, win) {
+      var cs = (win || window).getComputedStyle(el);
+      el.style.setProperty('left', '4px', 'important');
+      el.style.setProperty('right', '4px', 'important');
+      el.style.setProperty('width', 'auto', 'important');
+      el.style.setProperty('max-width', 'calc(100% - 8px)', 'important');
+      el.style.setProperty('margin-left', '0px', 'important');
+      el.style.setProperty('margin-right', '0px', 'important');
+      el.style.setProperty('transform', 'none', 'important');
+      el.style.setProperty('overflow-x', 'auto', 'important');
+      el.style.setProperty('overflow-y', 'auto', 'important');
+      el.style.setProperty('-webkit-overflow-scrolling', 'touch', 'important');
+      el.style.setProperty('box-sizing', 'border-box', 'important');
+      var r = el.getBoundingClientRect();
+      if (r.top < 8 || cs.top.indexOf('-') === 0) {
+        el.style.setProperty('top', '16px', 'important');
+        el.style.setProperty('margin-top', '0px', 'important');
+      }
+    }
 
-      var cur = tbl.parentElement;
-      var depth = 0;
-      while (cur && cur !== document.body && cur !== document.documentElement && depth < 6) {
-        if (isTrulyVisible(cur)) {
-          var cs = window.getComputedStyle(cur);
-          if (cs.position === 'fixed' || cs.position === 'absolute') {
-            cur.style.setProperty('left', '8px', 'important');
-            cur.style.setProperty('right', '8px', 'important');
-            cur.style.setProperty('width', 'auto', 'important');
-            cur.style.setProperty('max-width', 'calc(100% - 16px)', 'important');
-            cur.style.setProperty('margin-left', '0', 'important');
-            cur.style.setProperty('margin-right', '0', 'important');
-            cur.style.setProperty('transform', 'none', 'important');
-            cur.style.setProperty('overflow-x', 'auto', 'important');
-            cur.style.setProperty('overflow-y', 'auto', 'important');
-            cur.style.setProperty('-webkit-overflow-scrolling', 'touch', 'important');
-            cur.style.setProperty('box-sizing', 'border-box', 'important');
-            var rect = cur.getBoundingClientRect();
-            if (rect.top < 8) {
-              cur.style.setProperty('top', '16px', 'important');
-              cur.style.setProperty('margin-top', '0', 'important');
+    function walkAncestorsAndFix(startEl, win) {
+      var cur = startEl;
+      var curWin = win || window;
+      var steps = 0;
+      while (cur && steps < 25) {
+        var doc = curWin.document;
+        if (cur === doc.body || cur === doc.documentElement) {
+          // If inside an iframe, jump to the iframe element in the parent document
+          try {
+            if (curWin !== curWin.parent && curWin.frameElement) {
+              curWin = curWin.parent;
+              cur = curWin.frameElement;
+              clampContainer(cur, curWin);
+              cur = cur.parentElement;
+              steps++;
+              continue;
             }
+          } catch (e) {}
+          break;
+        }
+        if (isVisible(cur, curWin)) {
+          var cs = curWin.getComputedStyle(cur);
+          var r = cur.getBoundingClientRect();
+          var negLeft = (cs.left && parseFloat(cs.left) < -2) || (cs.marginLeft && parseFloat(cs.marginLeft) < -8) || r.left < -2;
+          var hasTransform = cs.transform && cs.transform !== 'none';
+          var isOverlay = (cs.position === 'fixed' || cs.position === 'absolute');
+          if (isOverlay || negLeft || (hasTransform && r.width > 300)) {
+            clampContainer(cur, curWin);
+          } else if (cs.overflowX === 'hidden' && r.width > 240) {
+            cur.style.setProperty('overflow-x', 'auto', 'important');
           }
         }
         cur = cur.parentElement;
-        depth++;
+        steps++;
       }
     }
-  } catch (e) {}
+
+    var fixedCount = 0;
+    function scanWin(win) {
+      try {
+        var doc = win.document;
+        if (!doc) return;
+        var candidates = doc.querySelectorAll('table, div, h1, h2, h3, h4, span');
+        for (var i = 0; i < candidates.length; i++) {
+          var el = candidates[i];
+          if (el.id === 'deedfill-toast') continue;
+          if (!isVisible(el, win)) continue;
+          var tag = el.tagName;
+          var txt = (el.innerText || el.textContent || '');
+          if (txt.length > 6000) continue;
+          var isBiharPopupTable = (tag === 'TABLE') &&
+            (txt.indexOf('खाता') !== -1 || txt.indexOf('खेसरा') !== -1 || txt.indexOf('प्लाट') !== -1) &&
+            (txt.indexOf('चौहद्दी') !== -1 || txt.indexOf('Transacted') !== -1 || txt.indexOf('डिसमील') !== -1 || txt.indexOf('एकड़') !== -1);
+          var isBiharPopupHeader = (tag !== 'TABLE') && txt.length < 220 &&
+            (txt.indexOf('बिक्रेता के जमाबंदीदार') !== -1 || txt.indexOf('जमाबंदीदार का विवरण') !== -1);
+          if (isBiharPopupTable || isBiharPopupHeader) {
+            if (isBiharPopupTable) {
+              el.style.setProperty('min-width', '880px', 'important');
+              el.style.setProperty('max-width', 'none', 'important');
+            }
+            walkAncestorsAndFix(el.parentElement || el, win);
+            fixedCount++;
+          }
+        }
+        var frames = doc.querySelectorAll('iframe, frame');
+        for (var f = 0; f < frames.length; f++) {
+          try {
+            if (frames[f].contentWindow) scanWin(frames[f].contentWindow);
+          } catch (e) {}
+        }
+      } catch (e) {}
+    }
+
+    scanWin(window);
+    return String(fixedCount);
+  } catch (e) {
+    return '0';
+  }
 })();
 """
 
@@ -897,6 +955,9 @@ fun AutoFillBrowserScreen(
                                 onlyFillEmpty = onlyFillEmpty
                             )
                             browserState.webView.evaluateJavascript(script) { raw ->
+                                browserState.webView.postDelayed({
+                                    browserState.webView.evaluateJavascript(SAFE_FIT_VISIBLE_MODAL_JS, null)
+                                }, 180L)
                                 onFillResult(AutoFillScriptBuilder.parseResult(raw))
                             }
                         }

@@ -45,7 +45,8 @@ object AutoFillScriptBuilder {
             }
         }
 
-        val plotRowsArray = DeedPlotCodec.toJsonArray(deed.parsedPlotRows())
+        val effectivePlotRows = buildEffectivePlotRows(deed)
+        val plotRowsArray = DeedPlotCodec.toJsonArray(effectivePlotRows)
 
         return JSONObject().apply {
             put("values", valuesObj)
@@ -56,6 +57,43 @@ object AutoFillScriptBuilder {
             put("onlyFillEmpty", onlyFillEmpty)
             put("deedTypeCode", deed.parsedType.name)
         }
+    }
+
+    private fun buildEffectivePlotRows(deed: RegisteredDeed): List<DeedPlotRow> {
+        val explicit = deed.parsedPlotRows()
+        if (explicit.isNotEmpty()) return explicit
+
+        // Fallback for older deeds saved before v1.5 (e.g. "Sale Deed - Plot 313")
+        val khesra = deed.plotOrSurveyNumber.trim()
+        val khata = deed.khataOrGataNumber.trim()
+        val area = deed.areaSqFtOrSqM.trim()
+        val bounds = deed.boundaries.trim()
+        if (khesra.isEmpty() && khata.isEmpty() && area.isEmpty() && bounds.isEmpty()) return emptyList()
+
+        val acreMatch = Regex("""(\d+(?:\.\d+)?)\s*(?:acre|acres|एकड़)""", RegexOption.IGNORE_CASE).find(area)
+        val decMatch = Regex("""(\d+(?:\.\d+)?)\s*(?:decimal|decimals|dismil|dec|डिसमील|डिसमिल)""", RegexOption.IGNORE_CASE).find(area)
+        val acre = acreMatch?.groupValues?.get(1) ?: if (decMatch != null) "0" else ""
+        val decimal = decMatch?.groupValues?.get(1) ?: ""
+
+        fun extractDir(labels: List<String>): String {
+            for (lbl in labels) {
+                val m = Regex("""(?:^|[,;\n|])\s*$lbl\s*[:\-–]?\s*([^,;\n|]+)""", RegexOption.IGNORE_CASE).find(bounds)
+                if (m != null) return m.groupValues[1].trim()
+            }
+            return ""
+        }
+
+        val fallback = DeedPlotRow(
+            khataNumber = khata,
+            khesraNumber = khesra.split(',', ';').firstOrNull()?.trim().orEmpty(),
+            transactedAreaAcre = acre,
+            transactedAreaDecimal = decimal,
+            boundaryNorth = extractDir(listOf("north", "n", "उत्तर")),
+            boundarySouth = extractDir(listOf("south", "s", "दक्षिण")),
+            boundaryEast = extractDir(listOf("east", "e", "पूर्व")),
+            boundaryWest = extractDir(listOf("west", "w", "पश्चिम"))
+        )
+        return if (fallback.hasAnyValue()) listOf(fallback) else emptyList()
     }
 
     fun buildInjectScript(
@@ -272,6 +310,7 @@ object AutoFillScriptBuilder {
     var filledKeys = {};
     var skippedExisting = 0;
     var plotFilledCount = 0;
+    var plotTableDetected = false;
 
     function markFilled(el, key) {
       usedElements.push(el);
@@ -292,9 +331,11 @@ object AutoFillScriptBuilder {
         if (cells.length < 6) continue;
         var rowText = norm(rows[r].innerText || rows[r].textContent || '');
         var hasKhataOrKhesra = rowText.indexOf('khata') !== -1 || rowText.indexOf('खाता') !== -1 ||
-                               rowText.indexOf('khesra') !== -1 || rowText.indexOf('khasra') !== -1 || rowText.indexOf('खेसरा') !== -1;
+                               rowText.indexOf('khesra') !== -1 || rowText.indexOf('khasra') !== -1 ||
+                               rowText.indexOf('खेसरा') !== -1 || rowText.indexOf('प्लाट') !== -1;
         var hasTransactedOrBoundary = rowText.indexOf('transacted') !== -1 || rowText.indexOf('boundary') !== -1 ||
-                                      rowText.indexOf('चौहद्दी') !== -1 || rowText.indexOf('डिसमील') !== -1 || rowText.indexOf('एकड़') !== -1;
+                                      rowText.indexOf('चौहद्दी') !== -1 || rowText.indexOf('डिसमील') !== -1 ||
+                                      rowText.indexOf('एकड़') !== -1 || rowText.indexOf('area1') !== -1;
         if (hasKhataOrKhesra && hasTransactedOrBoundary) {
           isPlotTable = true;
           headerRowIdx = r;
@@ -303,9 +344,9 @@ object AutoFillScriptBuilder {
             var span = parseInt(cells[c].getAttribute('colspan') || '1', 10) || 1;
             var ct = norm(cells[c].innerText || cells[c].textContent || '');
             if (colMap.khata === -1 && (ct.indexOf('खाता') !== -1 || ct.indexOf('khata') !== -1)) colMap.khata = visualIdx;
-            if (colMap.khesra === -1 && (ct.indexOf('खेसरा') !== -1 || ct.indexOf('khesra') !== -1 || ct.indexOf('khasra') !== -1 || ct.indexOf('plot') !== -1)) colMap.khesra = visualIdx;
-            if (colMap.acre === -1 && (ct.indexOf('एकड़') !== -1 || ct.indexOf('acre') !== -1)) colMap.acre = visualIdx;
-            if (colMap.decimal === -1 && (ct.indexOf('डिसमील') !== -1 || ct.indexOf('decimal') !== -1 || ct.indexOf('dismil') !== -1)) colMap.decimal = visualIdx;
+            if (colMap.khesra === -1 && (ct.indexOf('खेसरा') !== -1 || ct.indexOf('khesra') !== -1 || ct.indexOf('khasra') !== -1 || ct.indexOf('प्लाट') !== -1 || ct.indexOf('plot') !== -1)) colMap.khesra = visualIdx;
+            if (colMap.acre === -1 && (ct.indexOf('एकड़') !== -1 || ct.indexOf('acre') !== -1 || ct.indexOf('area1') !== -1)) colMap.acre = visualIdx;
+            if (colMap.decimal === -1 && (ct.indexOf('डिसमील') !== -1 || ct.indexOf('decimal') !== -1 || ct.indexOf('dismil') !== -1 || ct.indexOf('area2') !== -1)) colMap.decimal = visualIdx;
             if (colMap.north === -1 && (ct.indexOf('north') !== -1 || ct.indexOf('उत्तर') !== -1)) colMap.north = visualIdx;
             if (colMap.south === -1 && (ct.indexOf('south') !== -1 || ct.indexOf('दक्षिण') !== -1)) colMap.south = visualIdx;
             if (colMap.east === -1 && (ct.indexOf('east') !== -1 || ct.indexOf('पूर्व') !== -1)) colMap.east = visualIdx;
@@ -375,13 +416,21 @@ object AutoFillScriptBuilder {
               }
             }
           }
-          if (!dataRows.length || !plotRows.length) continue;
+          if (!dataRows.length) continue;
+          plotTableDetected = true;
+          if (!plotRows.length) continue;
 
           for (var dr = 0; dr < dataRows.length; dr++) {
             var entry = dataRows[dr];
             var row = entry.row;
             var rowKhata = normPlotNum(getCellText(row, meta.colMap.khata >= 0 ? meta.colMap.khata : 1));
             var rowKhesra = normPlotNum(getCellText(row, meta.colMap.khesra >= 0 ? meta.colMap.khesra : 2));
+            var rowLeadTokens = [];
+            var leadCells = row.querySelectorAll('td');
+            for (var lc = 0; lc < Math.min(leadCells.length, 4); lc++) {
+              var tok = normPlotNum(leadCells[lc].innerText || leadCells[lc].textContent || '');
+              if (tok) rowLeadTokens.push(tok);
+            }
 
             var matchedPlotIdx = -1;
             // Priority 1: Exact Khata + Khesra match
@@ -394,11 +443,13 @@ object AutoFillScriptBuilder {
                 }
               }
             }
-            // Priority 2: Exact Khesra match
-            if (matchedPlotIdx === -1 && rowKhesra) {
+            // Priority 2: Exact Khesra match (mapped column or any of cells[0..3])
+            if (matchedPlotIdx === -1) {
               for (var p = 0; p < plotRows.length; p++) {
                 if (usedPlotIndexes[p]) continue;
-                if (normPlotNum(plotRows[p].khesraNumber) === rowKhesra) {
+                var targetK = normPlotNum(plotRows[p].khesraNumber);
+                if (!targetK) continue;
+                if ((rowKhesra && targetK === rowKhesra) || rowLeadTokens.indexOf(targetK) !== -1) {
                   matchedPlotIdx = p;
                   break;
                 }
@@ -630,10 +681,18 @@ object AutoFillScriptBuilder {
       finalFilledCount = nonPlotLabels + plotFilledCount;
     }
 
+    var diagError = null;
+    if (finalFilledCount === 0 && plotTableDetected) {
+      diagError = plotRows.length === 0
+        ? 'Plot table open hai — deed PDF ko re-scan karein ya editor me Plot Details Table bharein.'
+        : 'Plot table open hai par koi matching Khesra nahi mila (' + plotRows.length + ' plot row checked).';
+    }
+
     return JSON.stringify({
       filledCount: finalFilledCount,
       totalFields: Object.keys(values).length + (plotRows.length * 6),
-      matchedLabels: matchedLabels
+      matchedLabels: matchedLabels,
+      error: diagError
     });
   } catch (err) {
     return JSON.stringify({
