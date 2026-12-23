@@ -76,6 +76,19 @@ object AutoFillScriptBuilder {
     var onlyFillEmpty = payload.onlyFillEmpty !== false;
     var deedTypeCode = payload.deedTypeCode || 'SALE_DEED';
 
+    // Always clear & replace Name and Address fields even when "Only Empty" is ON (keeps Email & Mobile protected)
+    var FORCE_REPLACE_KEYS = [
+      'buyerName', 'buyerFatherOrSpouse', 'buyerRelation',
+      'sellerName', 'sellerFatherOrSpouse', 'sellerRelation',
+      'buyerAddress', 'sellerAddress', 'propertyAddress',
+      'wardOrVillage', 'tehsilOrTaluka', 'district', 'state', 'pinCode'
+    ];
+    function shouldSkipExisting(fieldKey, el) {
+      if (!hasExistingValue(el)) return false;
+      if (FORCE_REPLACE_KEYS.indexOf(fieldKey) !== -1) return false;
+      return onlyFillEmpty;
+    }
+
     function toAsciiDigits(s) {
       var map = {'०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'};
       return (s || '').toString().replace(/[०-९]/g, function(ch) { return map[ch] || ch; });
@@ -450,7 +463,7 @@ object AutoFillScriptBuilder {
           el = doc.querySelector('[name="' + hint.replace(/"/g, '') + '"], [id="' + hint.replace(/"/g, '') + '"]');
         }
         if (el && isFillable(el) && usedElements.indexOf(el) === -1) {
-          if (onlyFillEmpty && hasExistingValue(el)) {
+          if (shouldSkipExisting(fieldKey, el)) {
             skippedExisting++;
             filledKeys[fieldKey] = true;
             filled = true;
@@ -515,7 +528,7 @@ object AutoFillScriptBuilder {
             if (p && cand.meta.indexOf(p) !== -1) { hit = true; break; }
           }
           if (hit) {
-            if (onlyFillEmpty && hasExistingValue(cand.el)) {
+            if (shouldSkipExisting(rule.key, cand.el)) {
               skippedExisting++;
               if (!allowMultiple) filledKeys[rule.key] = true;
             } else if (setNativeValue(cand.el, val, rule.key)) {
@@ -568,7 +581,7 @@ object AutoFillScriptBuilder {
     for (var si = 0; si < scores.length; si++) {
       var item = scores[si];
       if (filledKeys[item.key] || usedElements.indexOf(item.cand.el) !== -1) continue;
-      if (onlyFillEmpty && hasExistingValue(item.cand.el)) {
+      if (shouldSkipExisting(item.key, item.cand.el)) {
         skippedExisting++;
         filledKeys[item.key] = true;
         continue;

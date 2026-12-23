@@ -132,106 +132,61 @@ private fun buildCssZoomJs(percent: Int): String = """
     if (document.body) {
       document.body.style.transformOrigin = '0 0';
     }
-    if (window.__deedfillFixPopups) window.__deedfillFixPopups();
   } catch (e) {}
 })();
 """
 
-// Prevents Bihar Bhumi Plot Details popups/modals & wide tables from clipping off the left, top, or right edges
-private const val FIX_MODAL_OVERFLOW_JS = """
+// Safe, non-mutating popup fitter: NEVER re-parents DOM nodes, NEVER runs a MutationObserver,
+// NEVER alters html/body overflow, and ONLY adjusts an already-visible Bihar Bhumi Plot Details modal.
+private const val SAFE_FIT_VISIBLE_MODAL_JS = """
 (function() {
   try {
-    if (!document.getElementById('deedfill-modal-fix')) {
-      var style = document.createElement('style');
-      style.id = 'deedfill-modal-fix';
-      style.textContent = [
-        'html, body { overflow-x: auto !important; }',
-        '.deedfill-table-scroll { display: block !important; width: 100% !important; max-width: 100% !important; overflow-x: auto !important; overflow-y: visible !important; -webkit-overflow-scrolling: touch !important; box-sizing: border-box !important; }',
-        '.deedfill-modal-clamped { left: 2% !important; right: 2% !important; width: 96% !important; max-width: 96% !important; margin-left: 0 !important; margin-right: 0 !important; transform: none !important; box-sizing: border-box !important; overflow-x: auto !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; }',
-        '.deedfill-plot-table { min-width: 940px !important; width: 100% !important; border-collapse: collapse !important; }',
-        '.deedfill-plot-table th, .deedfill-plot-table td { padding: 6px 6px !important; vertical-align: middle !important; }',
-        '.deedfill-plot-table input[type="text"], .deedfill-plot-table input[type="number"], .deedfill-plot-table input:not([type]) { min-width: 78px !important; width: 100% !important; box-sizing: border-box !important; font-size: 13px !important; }'
-      ].join('\n');
-      (document.head || document.documentElement).appendChild(style);
+    function isTrulyVisible(el) {
+      if (!el || !el.getBoundingClientRect) return false;
+      var cs = window.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') === 0) return false;
+      var r = el.getBoundingClientRect();
+      return r.width > 120 && r.height > 60;
     }
 
-    function fixPopups() {
-      try {
-        var tables = document.querySelectorAll('table');
-        for (var i = 0; i < tables.length; i++) {
-          var tbl = tables[i];
-          var txt = (tbl.innerText || tbl.textContent || '');
-          var isWideBiharTable = (
-            (txt.indexOf('खाता') !== -1 || txt.indexOf('खेसरा') !== -1) &&
-            (txt.indexOf('चौहद्दी') !== -1 || txt.indexOf('Transacted') !== -1 || txt.indexOf('डिसमील') !== -1 || txt.indexOf('क्रम संख्या') !== -1)
-          );
-          if (!isWideBiharTable) continue;
+    var tables = document.querySelectorAll('table');
+    for (var i = 0; i < tables.length; i++) {
+      var tbl = tables[i];
+      if (!isTrulyVisible(tbl)) continue;
+      var txt = (tbl.innerText || tbl.textContent || '');
+      var isPlotTable = (
+        (txt.indexOf('खाता') !== -1 || txt.indexOf('खेसरा') !== -1) &&
+        (txt.indexOf('चौहद्दी') !== -1 || txt.indexOf('Transacted') !== -1 || txt.indexOf('डिसमील') !== -1)
+      );
+      if (!isPlotTable) continue;
 
-          tbl.classList.add('deedfill-plot-table');
-
-          // Wrap wide table in a smooth horizontal scroll box if not already wrapped
-          var p = tbl.parentElement;
-          if (p && !p.classList.contains('deedfill-table-scroll')) {
-            var wrap = document.createElement('div');
-            wrap.className = 'deedfill-table-scroll';
-            p.insertBefore(wrap, tbl);
-            wrap.appendChild(tbl);
-          }
-
-          // Walk up ancestors to un-clip any modal/popup container pushed past left/top/right edges
-          var cur = tbl.parentElement;
-          var depth = 0;
-          while (cur && cur !== document.body && cur !== document.documentElement && depth < 7) {
-            var cs = window.getComputedStyle(cur);
-            if (cs.position === 'fixed' || cs.position === 'absolute') {
-              cur.classList.add('deedfill-modal-clamped');
-              var parsedTop = parseFloat(cs.top);
-              if (isNaN(parsedTop) || parsedTop < 10) {
-                cur.style.setProperty('top', '12px', 'important');
-              }
+      var cur = tbl.parentElement;
+      var depth = 0;
+      while (cur && cur !== document.body && cur !== document.documentElement && depth < 6) {
+        if (isTrulyVisible(cur)) {
+          var cs = window.getComputedStyle(cur);
+          if (cs.position === 'fixed' || cs.position === 'absolute') {
+            cur.style.setProperty('left', '8px', 'important');
+            cur.style.setProperty('right', '8px', 'important');
+            cur.style.setProperty('width', 'auto', 'important');
+            cur.style.setProperty('max-width', 'calc(100% - 16px)', 'important');
+            cur.style.setProperty('margin-left', '0', 'important');
+            cur.style.setProperty('margin-right', '0', 'important');
+            cur.style.setProperty('transform', 'none', 'important');
+            cur.style.setProperty('overflow-x', 'auto', 'important');
+            cur.style.setProperty('overflow-y', 'auto', 'important');
+            cur.style.setProperty('-webkit-overflow-scrolling', 'touch', 'important');
+            cur.style.setProperty('box-sizing', 'border-box', 'important');
+            var rect = cur.getBoundingClientRect();
+            if (rect.top < 8) {
+              cur.style.setProperty('top', '16px', 'important');
               cur.style.setProperty('margin-top', '0', 'important');
-              cur.style.setProperty('max-height', 'calc(92vh)', 'important');
-            } else if (cs.overflow === 'hidden' || cs.overflowX === 'hidden' || cs.overflowY === 'hidden') {
-              cur.style.setProperty('overflow-x', 'auto', 'important');
-              cur.style.setProperty('overflow-y', 'auto', 'important');
-            }
-            cur = cur.parentElement;
-            depth++;
-          }
-        }
-
-        // General safety net: any large fixed/absolute modal dialog shifted off left/top edge
-        var els = document.querySelectorAll('div, section, form');
-        for (var j = 0; j < els.length; j++) {
-          var el = els[j];
-          if (el.id === 'deedfill-toast' || el.classList.contains('deedfill-modal-clamped')) continue;
-          var st = el.style;
-          if (!st || (!st.position && !st.left && !st.marginLeft)) continue;
-          var comp = window.getComputedStyle(el);
-          if ((comp.position === 'fixed' || comp.position === 'absolute') && el.offsetWidth >= 320 && el.offsetHeight >= 120) {
-            var rect = el.getBoundingClientRect();
-            if (rect.left < -4 || rect.top < -4 || (comp.marginLeft && parseFloat(comp.marginLeft) < -20)) {
-              el.classList.add('deedfill-modal-clamped');
-              el.style.setProperty('top', '12px', 'important');
-              el.style.setProperty('margin-top', '0', 'important');
-              el.style.setProperty('max-height', 'calc(92vh)', 'important');
             }
           }
         }
-      } catch (e) {}
-    }
-
-    window.__deedfillFixPopups = fixPopups;
-    fixPopups();
-
-    if (!window.__deedfillPopupObserver && document.body && window.MutationObserver) {
-      var timer = null;
-      var obs = new MutationObserver(function() {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(fixPopups, 90);
-      });
-      obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
-      window.__deedfillPopupObserver = obs;
+        cur = cur.parentElement;
+        depth++;
+      }
     }
   } catch (e) {}
 })();
@@ -257,6 +212,8 @@ class PersistentBrowserState(
     val webView: WebView = WebView(context.findActivity() ?: context).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.setSupportMultipleWindows(false)
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -300,7 +257,6 @@ class PersistentBrowserState(
                 // Apply true desktop viewport (1180px) so the full Bihar Bhumi form fits horizontally
                 val vpJs = if (desktopMode) UNLOCK_ZOOM_JS_DESKTOP else UNLOCK_ZOOM_JS_MOBILE
                 view?.evaluateJavascript(vpJs, null)
-                view?.evaluateJavascript(FIX_MODAL_OVERFLOW_JS, null)
                 view?.evaluateJavascript(buildCssZoomJs(zoomPercent), null)
                 // Fit overview width automatically for Desktop mode
                 if (desktopMode) {
@@ -385,6 +341,7 @@ class PersistentBrowserState(
         val vpJs = if (desktopMode) UNLOCK_ZOOM_JS_DESKTOP else UNLOCK_ZOOM_JS_MOBILE
         webView.evaluateJavascript(vpJs, null)
         webView.evaluateJavascript(buildCssZoomJs(zoomPercent), null)
+        webView.evaluateJavascript(SAFE_FIT_VISIBLE_MODAL_JS, null)
         var attempts = 0
         while (webView.canZoomOut() && attempts < 10) {
             webView.zoomOut()
@@ -933,7 +890,7 @@ fun AutoFillBrowserScreen(
                         if (deed == null) {
                             onGoUploadDeed()
                         } else {
-                            browserState.webView.evaluateJavascript(FIX_MODAL_OVERFLOW_JS, null)
+                            browserState.webView.evaluateJavascript(SAFE_FIT_VISIBLE_MODAL_JS, null)
                             val script = AutoFillScriptBuilder.buildInjectScript(
                                 deed = deed,
                                 customMappings = matchingTemplate?.mappings.orEmpty(),

@@ -181,8 +181,111 @@
       background: var(--ok-soft);
       color: var(--ok);
       display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
-    .status-banner.show { display: block; }
+    .status-banner.show { display: flex; }
+    .status-hide-btn {
+      flex-shrink: 0;
+      border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent);
+      background: transparent;
+      color: var(--ok);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Responsive Scrollable Bihar Bhumi Plot Details Table */
+    .plot-table-wrap {
+      margin-top: 14px;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+    }
+    table.plot-table {
+      width: 100%;
+      min-width: 880px;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+    table.plot-table th {
+      background: var(--surface-soft);
+      color: var(--primary);
+      font-weight: 700;
+      text-align: left;
+      padding: 8px 7px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    table.plot-table td {
+      padding: 6px 6px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    table.plot-table tr:last-child td { border-bottom: none; }
+    table.plot-table input[type="text"] {
+      padding: 6px 8px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+      min-width: 72px;
+    }
+    table.plot-table input.boundary-input { min-width: 112px; }
+    .plot-summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    /* Responsive Centered Modal Popup (never clipped on left/top/right) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(12, 22, 20, 0.58);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 1040px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: var(--shadow-lg);
+    }
+    .modal-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
 
     .toolbar {
       display: flex; flex-wrap: wrap; align-items: center;
@@ -282,7 +385,7 @@
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="hide-sm" href="#web-tool">Web Tool</a>
         <a class="hide-sm" href="#install">Install APK</a>
-        <a id="navDownloadBtn" class="btn btn-primary btn-sm" href="../.build-outputs/app-debug.apk?raw=true" rel="noopener noreferrer">Download APK</a>
+        <a id="navDownloadBtn" class="btn btn-primary btn-sm" href="https://github.com/rajeevr550/Deedfill/releases/latest/download/DeedFill.apk" rel="noopener noreferrer">Download APK</a>
       </nav>
     </div>
   </header>
@@ -298,7 +401,7 @@
           </p>
           <div class="cta-row">
             <a href="#web-tool" class="btn btn-primary">Open Web Auto-Fill Tool</a>
-            <a id="primaryDownloadBtn" class="btn btn-outline" href="../.build-outputs/app-debug.apk?raw=true" rel="noopener noreferrer">Download Android APK</a>
+            <a id="primaryDownloadBtn" class="btn btn-outline" href="https://github.com/rajeevr550/Deedfill/releases/latest/download/DeedFill.apk" rel="noopener noreferrer">Download Android APK</a>
           </div>
           <div class="hero-meta">
             <span>Runs locally in browser</span>
@@ -350,9 +453,12 @@ Sub Registrar: Sultanganj"></textarea>
 
             <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px;">
               <button type="button" class="btn btn-accent" id="extractBtn">Extract Fields</button>
-              <button type="button" class="btn btn-primary" id="autoFillBtn">Auto-Fill 5 Tabs</button>
+              <button type="button" class="btn btn-primary" id="autoFillBtn">Auto-Fill 5 Tabs + Plots</button>
             </div>
-            <div id="toolStatus" class="status-banner" role="status" aria-live="polite"></div>
+            <div id="toolStatus" class="status-banner" role="status" aria-live="polite">
+              <span id="toolStatusText"></span>
+              <button type="button" id="hideStatusBtn" class="status-hide-btn">Hide</button>
+            </div>
 
             <div style="margin-top: 18px;">
               <h4 style="font-size: 0.9rem; margin-bottom: 4px;">Quick-Copy Extracted Values</h4>
@@ -474,6 +580,37 @@ Sub Registrar: Sultanganj"></textarea>
                   <input id="f_boundaries" type="text" placeholder="North/South/East/West" />
                 </div>
               </div>
+
+              <div class="toolbar" style="margin-top: 18px; margin-bottom: 6px;">
+                <div>
+                  <strong style="font-size: 0.92rem; color: var(--primary);">Plot Details Table (Multi-Plot Auto-Fill)</strong>
+                  <div style="font-size: 0.77rem; color: var(--muted);">Swipe left-right cleanly — matches Khata + Khesra automatically from deed text.</div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="openPlotPopupBtn">Open Popup View</button>
+              </div>
+              <div class="plot-table-wrap" id="inlinePlotTableHost">
+                <table class="plot-table" id="biharPlotTable">
+                  <thead>
+                    <tr>
+                      <th>क्र०</th>
+                      <th>खाता सं०</th>
+                      <th>खेसरा सं०</th>
+                      <th>रकबा</th>
+                      <th>Transacted (एकड़)*</th>
+                      <th>Transacted (डिसमील)*</th>
+                      <th>Boundary North (उत्तर)*</th>
+                      <th>Boundary South (दक्षिण)*</th>
+                      <th>Boundary East (पूर्व)*</th>
+                      <th>Boundary West (पश्चिम)*</th>
+                    </tr>
+                  </thead>
+                  <tbody id="plotTableBody"></tbody>
+                </table>
+              </div>
+              <div class="plot-summary-bar">
+                <span id="plotTotalSummary">कुल परिमाप : 0 एकड़, 0 डिसमील (Filled: 0 row)</span>
+                <button type="button" class="btn btn-outline btn-sm" id="addManualPlotRowBtn">+ Add Plot Row</button>
+              </div>
             </div>
 
             <!-- Tab 3: Buyer -->
@@ -559,13 +696,13 @@ Sub Registrar: Sultanganj"></textarea>
         <aside class="download-box">
           <div>
             <div style="font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.85; margin-bottom: 8px;">Direct APK Download</div>
-            <h2 style="font-family: 'Fraunces', Georgia, serif; font-size: 1.8rem; line-height: 1.15; margin-bottom: 10px;">DeedFill v1.5 for Android</h2>
+            <h2 style="font-family: 'Fraunces', Georgia, serif; font-size: 1.8rem; line-height: 1.15; margin-bottom: 10px;">DeedFill v1.7 for Android</h2>
             <p>All pasted deed text in this web tool stays 100% in your browser. On Android, saved deeds are isolated per Google account.</p>
           </div>
           <div style="display: grid; gap: 10px;">
-            <a id="boxDownloadBtn" class="btn btn-light" href="../.build-outputs/app-debug.apk?raw=true" rel="noopener noreferrer">Download DeedFill.apk</a>
+            <a id="boxDownloadBtn" class="btn btn-light" href="https://github.com/rajeevr550/Deedfill/releases/latest/download/DeedFill.apk" rel="noopener noreferrer">Download DeedFill.apk</a>
             <div style="display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
-              <a id="fallbackApkLink" class="alt-link" href="../.build-outputs/app-debug.apk?raw=true" rel="noopener noreferrer">Repo raw APK</a>
+              <a id="fallbackApkLink" class="alt-link" href="https://github.com/rajeevr550/Deedfill/raw/main/.build-outputs/app-debug.apk" rel="noopener noreferrer">Repo raw APK</a>
               <a id="releasesPageLink" class="alt-link" href="https://github.com/rajeevr550/Deedfill/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
             </div>
           </div>
@@ -581,8 +718,43 @@ Sub Registrar: Sultanganj"></textarea>
     </div>
   </footer>
 
+  <div id="plotModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="plotModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="plotModalTitle" style="font-family: 'Fraunces', Georgia, serif; color: var(--primary); font-size: 1.25rem;">Plot Details (Bihar Bhumi Popup View)</h3>
+          <div style="font-size: 0.8rem; color: var(--muted);">Centered inside screen with horizontal scroll — no left, top, or right side clipping.</div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="modalAutoFillBtn">Auto-Fill Plots</button>
+          <button type="button" class="btn btn-outline btn-sm" id="closePlotPopupBtn">Close</button>
+        </div>
+      </div>
+      <div id="modalPlotTableHost"></div>
+      <div class="plot-summary-bar" style="margin-top: 12px;">
+        <span id="modalPlotSummary">कुल परिमाप : 0 एकड़, 0 डिसमील</span>
+        <span>क्या उपरोक्त जमाबंदी से जमीन का दाखिल-खारिज होना है ?
+          <label style="margin-left: 8px;"><input type="radio" name="mutationYesNo" value="yes" /> Yes</label>
+          <label style="margin-left: 8px;"><input type="radio" name="mutationYesNo" value="no" /> No</label>
+        </span>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
+      var STORAGE_KEY = 'deedfill_web_state_v15';
+
+      var DEFAULT_JAMABANDI_ROWS = [
+        { sr: 1, khata: '110', khesra: '151', rakba: '0 ए 9.25 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
+        { sr: 2, khata: '11', khesra: '153', rakba: '0 ए 2 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
+        { sr: 3, khata: '10', khesra: '185/471', rakba: '0 ए 0 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
+        { sr: 4, khata: '10', khesra: '313', rakba: '0 ए 67 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
+        { sr: 5, khata: '10', khesra: '347', rakba: '0 ए 17 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
+        { sr: 6, khata: '10', khesra: '350', rakba: '0 ए 25 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
+        { sr: 7, khata: '10', khesra: '352', rakba: '0 ए 34 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' }
+      ];
+
       var SAMPLE_DEED = [
         'Deed Type: Sale Deed',
         'Deed No: 4521/2026',
@@ -599,12 +771,15 @@ Sub Registrar: Sultanganj"></textarea>
         'District: Bhagalpur',
         'State: Bihar',
         'Pin Code: 813213',
-        'Khata No: 124',
-        'Khesra No: 568',
-        'Area: 1250 sq ft',
-        'Boundaries: North - Road, South - Plot 569, East - Verma Ji, West - Lane',
+        'Khata No: 10',
+        'Khesra No: 313',
+        'Area: 0 Acre 12.5 Decimal',
+        'Boundaries: North - Road, South - Nij, East - Verma Ji, West - Lane',
         'Consideration Amount: 850000',
-        'Sub Registrar: Sultanganj'
+        'Sub Registrar: Sultanganj',
+        'Plot: Khata 110 | Khesra 151 | Acre 0 | Decimal 9.25 | North Rasta | South Nij | East Ram | West Mohan',
+        'Plot: Khata 10 | Khesra 185/471 | Acre 0 | Decimal 4.5 | North Canal | South Road | East Sohan | West Hari',
+        'Plot: Khata 10 | Khesra 313 | Acre 0 | Decimal 12.5 | North Road | South Nij | East Verma Ji | West Lane'
       ].join('\n');
 
       var FIELD_LABELS = {
@@ -632,11 +807,53 @@ Sub Registrar: Sultanganj"></textarea>
       };
 
       var extracted = {};
+      var plotRows = DEFAULT_JAMABANDI_ROWS.map(function (r) { return Object.assign({}, r); });
+
+      function toAsciiDigits(s) {
+        var map = { '०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9' };
+        return (s || '').toString().replace(/[०-९]/g, function (ch) { return map[ch] || ch; });
+      }
+
+      function normPlotNum(s) {
+        var t = toAsciiDigits(s).toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, '').replace(/[^0-9a-z\/\-]/g, '');
+        if (!t) return '';
+        return t.split('/').map(function (part) { return part.replace(/^0+(\d)/, '$1'); }).join('/');
+      }
 
       function showStatus(msg) {
-        var el = document.getElementById('toolStatus');
-        el.textContent = msg;
-        el.classList.add('show');
+        document.getElementById('toolStatusText').textContent = msg;
+        document.getElementById('toolStatus').classList.add('show');
+      }
+
+      function hideStatus() {
+        document.getElementById('toolStatus').classList.remove('show');
+      }
+
+      function copyText(text, btn) {
+        function done() {
+          if (!btn) return;
+          btn.textContent = 'Copied';
+          setTimeout(function () { btn.textContent = 'Copy'; }, 1200);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
+        } else {
+          fallbackCopy(text, done);
+        }
+      }
+
+      function fallbackCopy(text, cb) {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (cb) cb();
+        } catch (e) {}
       }
 
       function parseLineValue(text, patterns) {
@@ -645,9 +862,7 @@ Sub Registrar: Sultanganj"></textarea>
           var line = lines[i].trim();
           for (var j = 0; j < patterns.length; j++) {
             var m = line.match(patterns[j]);
-            if (m && m[1]) {
-              return m[1].trim();
-            }
+            if (m && m[1]) return m[1].trim();
           }
         }
         return '';
@@ -669,6 +884,32 @@ Sub Registrar: Sultanganj"></textarea>
         if (v.indexOf('daughter') !== -1 || v.indexOf('d/o') !== -1 || v.indexOf('पुत्री') !== -1) return 'Daughter of';
         if (v.indexOf('son') !== -1 || v.indexOf('s/o') !== -1 || v.indexOf('पुत्र') !== -1) return 'Son of';
         return '';
+      }
+
+      function parsePlotEntries(text) {
+        var out = [];
+        var lines = text.split(/\r?\n/);
+        lines.forEach(function (rawLine) {
+          var line = toAsciiDigits(rawLine).trim();
+          if (!/^plot\s*[:\-]/i.test(line) && line.indexOf('|') === -1) return;
+          if (!/(khesra|khasra|खेसरा|khata|खाता)/i.test(line)) return;
+          var parts = line.replace(/^plot\s*[:\-]\s*/i, '').split('|');
+          var obj = { khata: '', khesra: '', acre: '', decimal: '', north: '', south: '', east: '', west: '' };
+          parts.forEach(function (p) {
+            var seg = p.trim();
+            var m;
+            if ((m = seg.match(/^(?:khata|खाता)(?:\s*no)?\s*[:\-]?\s*(.+)$/i))) obj.khata = m[1].trim();
+            else if ((m = seg.match(/^(?:khesra|khasra|plot|खेसरा)(?:\s*no)?\s*[:\-]?\s*(.+)$/i))) obj.khesra = m[1].trim();
+            else if ((m = seg.match(/^(?:acre|एकड़)\s*[:\-]?\s*([0-9.]+)/i))) obj.acre = m[1].trim();
+            else if ((m = seg.match(/^(?:decimal|dismil|dec|डिसमील)\s*[:\-]?\s*([0-9.]+)/i))) obj.decimal = m[1].trim();
+            else if ((m = seg.match(/^(?:north|उत्तर)\s*[:\-]?\s*(.+)$/i))) obj.north = m[1].trim();
+            else if ((m = seg.match(/^(?:south|दक्षिण)\s*[:\-]?\s*(.+)$/i))) obj.south = m[1].trim();
+            else if ((m = seg.match(/^(?:east|पूर्व)\s*[:\-]?\s*(.+)$/i))) obj.east = m[1].trim();
+            else if ((m = seg.match(/^(?:west|पश्चिम)\s*[:\-]?\s*(.+)$/i))) obj.west = m[1].trim();
+          });
+          if (obj.khesra || obj.khata) out.push(obj);
+        });
+        return out;
       }
 
       function extractFromText(text) {
@@ -693,7 +934,8 @@ Sub Registrar: Sultanganj"></textarea>
           area: parseLineValue(text, [/^(?:area|rakba|रकबा|क्षेत्रफल)\s*[:\-]\s*(.+)$/i]),
           boundaries: parseLineValue(text, [/^(?:boundaries|boundary|chauhaddi|चौहद्दी)\s*[:\-]\s*(.+)$/i]),
           amount: parseLineValue(text, [/^(?:consideration\s*amount|amount|value|मूल्य)\s*[:\-]\s*(.+)$/i]),
-          sro: parseLineValue(text, [/^(?:sub\s*registrar|sro|कार्यालय)\s*[:\-]\s*(.+)$/i])
+          sro: parseLineValue(text, [/^(?:sub\s*registrar|sro|कार्यालय)\s*[:\-]\s*(.+)$/i]),
+          plots: parsePlotEntries(text)
         };
         if (!data.deedType && text.trim()) data.deedType = 'Sale-Purchase';
         return data;
@@ -702,17 +944,14 @@ Sub Registrar: Sultanganj"></textarea>
       function renderQuickCopy(data) {
         var container = document.getElementById('quickCopyList');
         while (container.firstChild) container.removeChild(container.firstChild);
-        var keys = Object.keys(FIELD_LABELS);
-        keys.forEach(function (k) {
-          var val = data[k];
-          if (!val) return;
+
+        function addCard(label, val) {
           var item = document.createElement('div');
           item.className = 'copy-item';
-
           var textWrap = document.createElement('div');
           textWrap.style.minWidth = '0';
           var lbl = document.createElement('strong');
-          lbl.textContent = FIELD_LABELS[k];
+          lbl.textContent = label;
           var valEl = document.createElement('span');
           valEl.textContent = val;
           valEl.style.wordBreak = 'break-word';
@@ -722,19 +961,116 @@ Sub Registrar: Sultanganj"></textarea>
           var copyBtn = document.createElement('button');
           copyBtn.type = 'button';
           copyBtn.textContent = 'Copy';
-          copyBtn.addEventListener('click', function () {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(val).then(function () {
-                copyBtn.textContent = 'Copied';
-                setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1200);
-              }).catch(function () {});
-            }
-          });
+          copyBtn.addEventListener('click', function () { copyText(val, copyBtn); });
 
           item.appendChild(textWrap);
           item.appendChild(copyBtn);
           container.appendChild(item);
+        }
+
+        Object.keys(FIELD_LABELS).forEach(function (k) {
+          if (data[k]) addCard(FIELD_LABELS[k], data[k]);
         });
+        (data.plots || []).forEach(function (p) {
+          var prefix = 'Plot ' + (p.khesra || p.khata);
+          if (p.acre !== '') addCard(prefix + ' • Acre', p.acre);
+          if (p.decimal !== '') addCard(prefix + ' • Decimal', p.decimal);
+          if (p.north) addCard(prefix + ' • North', p.north);
+          if (p.south) addCard(prefix + ' • South', p.south);
+          if (p.east) addCard(prefix + ' • East', p.east);
+          if (p.west) addCard(prefix + ' • West', p.west);
+        });
+      }
+
+      function updatePlotSummary() {
+        var totalAcre = 0;
+        var totalDec = 0;
+        var filledRows = 0;
+        plotRows.forEach(function (r) {
+          var a = parseFloat(r.acre);
+          var d = parseFloat(r.decimal);
+          if (!isNaN(a)) totalAcre += a;
+          if (!isNaN(d)) totalDec += d;
+          if (r.acre || r.decimal || r.north || r.south || r.east || r.west) filledRows++;
+        });
+        var summary = 'कुल परिमाप : ' + Number(totalAcre.toFixed(3)) + ' एकड़, ' + Number(totalDec.toFixed(3)) + ' डिसमील (Filled: ' + filledRows + ' row)';
+        document.getElementById('plotTotalSummary').textContent = summary;
+        document.getElementById('modalPlotSummary').textContent = summary;
+      }
+
+      function renderPlotTable() {
+        var tbody = document.getElementById('plotTableBody');
+        while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+
+        plotRows.forEach(function (r, idx) {
+          var tr = document.createElement('tr');
+          function tdText(txt) {
+            var td = document.createElement('td');
+            td.textContent = txt;
+            return td;
+          }
+          tr.appendChild(tdText(String(idx + 1)));
+          tr.appendChild(tdText(r.khata || '-'));
+          tr.appendChild(tdText(r.khesra || '-'));
+          tr.appendChild(tdText(r.rakba || '-'));
+
+          ['acre', 'decimal', 'north', 'south', 'east', 'west'].forEach(function (key) {
+            var td = document.createElement('td');
+            var inp = document.createElement('input');
+            inp.type = 'text';
+            inp.value = r[key] || '';
+            inp.placeholder = key === 'acre' ? '0' : (key === 'decimal' ? '0.00' : '');
+            if (key === 'north' || key === 'south' || key === 'east' || key === 'west') {
+              inp.className = 'boundary-input';
+            }
+            if (r[key]) inp.classList.add('filled-glow');
+            inp.setAttribute('aria-label', 'Row ' + (idx + 1) + ' ' + key);
+            inp.addEventListener('input', function () {
+              plotRows[idx][key] = inp.value;
+              inp.classList.toggle('filled-glow', inp.value.trim() !== '');
+              updatePlotSummary();
+              saveState();
+            });
+            td.appendChild(inp);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        updatePlotSummary();
+      }
+
+      function fillPlotRowsFromExtracted(plots, onlyEmpty) {
+        var cellsFilled = 0;
+        if (!plots || !plots.length) return 0;
+
+        plots.forEach(function (src) {
+          var sKhata = normPlotNum(src.khata);
+          var sKhesra = normPlotNum(src.khesra);
+          var targetIdx = -1;
+          for (var i = 0; i < plotRows.length; i++) {
+            if (sKhata && sKhesra && normPlotNum(plotRows[i].khata) === sKhata && normPlotNum(plotRows[i].khesra) === sKhesra) {
+              targetIdx = i; break;
+            }
+          }
+          if (targetIdx === -1 && sKhesra) {
+            for (var j = 0; j < plotRows.length; j++) {
+              if (normPlotNum(plotRows[j].khesra) === sKhesra) { targetIdx = j; break; }
+            }
+          }
+          if (targetIdx === -1) return;
+
+          var row = plotRows[targetIdx];
+          ['acre', 'decimal', 'north', 'south', 'east', 'west'].forEach(function (k) {
+            var val = (src[k] || '').toString().trim();
+            if (!val) return;
+            if (onlyEmpty && (row[k] || '').toString().trim() !== '') return;
+            row[k] = val;
+            cellsFilled++;
+          });
+        });
+
+        renderPlotTable();
+        return cellsFilled;
       }
 
       function setFieldValue(id, value, onlyEmpty) {
@@ -774,14 +1110,67 @@ Sub Registrar: Sultanganj"></textarea>
           ['f_amount', data.amount],
           ['f_sro', data.sro]
         ];
+        var FORCE_REPLACE_IDS = [
+          'f_applicantName', 'f_applicantFather', 'f_relation',
+          'f_presentVillage', 'f_presentDistrict', 'f_presentState', 'f_presentPin',
+          'f_village', 'f_tehsil',
+          'f_buyerName', 'f_buyerFather', 'f_buyerAddress',
+          'f_sellerName', 'f_sellerFather', 'f_sellerAddress'
+        ];
         var filled = 0;
         mapping.forEach(function (pair) {
-          if (setFieldValue(pair[0], pair[1], onlyEmpty)) filled++;
+          var shouldOnlyEmpty = FORCE_REPLACE_IDS.indexOf(pair[0]) !== -1 ? false : onlyEmpty;
+          if (setFieldValue(pair[0], pair[1], shouldOnlyEmpty)) filled++;
         });
         if (data.village && data.district) {
           document.getElementById('sameAsPresent').checked = true;
         }
-        return filled;
+        var plotCells = fillPlotRowsFromExtracted(data.plots || [], onlyEmpty);
+        saveState();
+        return { fields: filled, plotCells: plotCells };
+      }
+
+      function saveState() {
+        try {
+          var formValues = {};
+          document.querySelectorAll('#web-tool input[type="text"], #web-tool select').forEach(function (el) {
+            if (el.id) formValues[el.id] = el.value;
+          });
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            text: document.getElementById('deedTextInput').value,
+            formValues: formValues,
+            plotRows: plotRows,
+            sameAsPresent: document.getElementById('sameAsPresent').checked
+          }));
+        } catch (e) {}
+      }
+
+      function restoreState() {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          var saved = JSON.parse(raw);
+          if (saved.text) {
+            document.getElementById('deedTextInput').value = saved.text;
+            extracted = extractFromText(saved.text);
+            renderQuickCopy(extracted);
+          }
+          if (saved.formValues) {
+            Object.keys(saved.formValues).forEach(function (id) {
+              var el = document.getElementById(id);
+              if (el && saved.formValues[id]) {
+                el.value = saved.formValues[id];
+                el.classList.add('filled-glow');
+              }
+            });
+          }
+          if (Array.isArray(saved.plotRows) && saved.plotRows.length) {
+            plotRows = saved.plotRows;
+          }
+          if (saved.sameAsPresent) {
+            document.getElementById('sameAsPresent').checked = true;
+          }
+        } catch (e) {}
       }
 
       // Tabs
@@ -801,26 +1190,89 @@ Sub Registrar: Sultanganj"></textarea>
         });
       });
 
+      // Move live table cleanly between inline Plot tab and centered Modal Popup
+      var tableWrap = document.getElementById('inlinePlotTableHost');
+      var inlineAnchorParent = tableWrap.parentElement;
+      var modalBackdrop = document.getElementById('plotModalBackdrop');
+      var modalHost = document.getElementById('modalPlotTableHost');
+
+      document.getElementById('openPlotPopupBtn').addEventListener('click', function () {
+        modalHost.appendChild(tableWrap);
+        modalBackdrop.classList.add('open');
+      });
+
+      function closePlotPopup() {
+        var summaryBar = inlineAnchorParent.querySelector('.plot-summary-bar');
+        inlineAnchorParent.insertBefore(tableWrap, summaryBar);
+        modalBackdrop.classList.remove('open');
+      }
+
+      document.getElementById('closePlotPopupBtn').addEventListener('click', closePlotPopup);
+      modalBackdrop.addEventListener('click', function (e) {
+        if (e.target === modalBackdrop) closePlotPopup();
+      });
+
+      document.getElementById('modalAutoFillBtn').addEventListener('click', function () {
+        var raw = document.getElementById('deedTextInput').value;
+        if (!raw.trim()) {
+          document.getElementById('deedTextInput').value = SAMPLE_DEED;
+          raw = SAMPLE_DEED;
+        }
+        extracted = extractFromText(raw);
+        renderQuickCopy(extracted);
+        var cells = fillPlotRowsFromExtracted(extracted.plots || [], document.getElementById('onlyEmptyToggle').checked);
+        saveState();
+        showStatus('Plot popup auto-filled ' + cells + ' cell(s) matching Khata & Khesra.');
+      });
+
+      document.getElementById('addManualPlotRowBtn').addEventListener('click', function () {
+        var khata = prompt('Khata No. (खाता सं०):', '') || '';
+        var khesra = prompt('Khesra No. (खेसरा सं०):', '') || '';
+        if (!khata.trim() && !khesra.trim()) return;
+        plotRows.push({
+          sr: plotRows.length + 1,
+          khata: khata.trim(),
+          khesra: khesra.trim(),
+          rakba: '-',
+          acre: '',
+          decimal: '',
+          north: '',
+          south: '',
+          east: '',
+          west: ''
+        });
+        renderPlotTable();
+        saveState();
+      });
+
+      document.getElementById('hideStatusBtn').addEventListener('click', hideStatus);
+
       document.getElementById('loadSampleBtn').addEventListener('click', function () {
         document.getElementById('deedTextInput').value = SAMPLE_DEED;
         extracted = extractFromText(SAMPLE_DEED);
         renderQuickCopy(extracted);
-        showStatus('Sample Bihar deed loaded! Tap "Auto-Fill 5 Tabs" to test.');
+        saveState();
+        showStatus('Sample Bihar deed + 3 Plot rows loaded! Tap "Auto-Fill 5 Tabs + Plots".');
       });
 
       document.getElementById('clearTextBtn').addEventListener('click', function () {
         document.getElementById('deedTextInput').value = '';
         extracted = {};
         renderQuickCopy(extracted);
-        document.getElementById('toolStatus').classList.remove('show');
+        hideStatus();
+        saveState();
       });
 
       document.getElementById('extractBtn').addEventListener('click', function () {
         var raw = document.getElementById('deedTextInput').value;
         extracted = extractFromText(raw);
         renderQuickCopy(extracted);
-        var count = Object.keys(extracted).filter(function (k) { return !!extracted[k]; }).length;
-        showStatus(count > 0 ? 'Extracted ' + count + ' fields from deed text.' : 'No fields matched. Try "Load Sample Deed" to see the format.');
+        saveState();
+        var count = Object.keys(FIELD_LABELS).filter(function (k) { return !!extracted[k]; }).length;
+        var pCount = (extracted.plots || []).length;
+        showStatus((count + pCount) > 0
+          ? 'Extracted ' + count + ' deed field(s) + ' + pCount + ' plot row(s).'
+          : 'No fields matched. Try "Load Sample Deed" to see the format.');
       });
 
       document.getElementById('autoFillBtn').addEventListener('click', function () {
@@ -831,8 +1283,8 @@ Sub Registrar: Sultanganj"></textarea>
         }
         extracted = extractFromText(raw);
         renderQuickCopy(extracted);
-        var count = autoFillForm(extracted);
-        showStatus('Auto-filled ' + count + ' fields across all 5 Bihar Bhumi tabs (logged-in Email & Mobile protected when "Only Empty" is checked).');
+        var res = autoFillForm(extracted);
+        showStatus('Auto-filled ' + res.fields + ' form field(s) and ' + res.plotCells + ' Plot Details cell(s) (Email & Mobile protected).');
       });
 
       document.getElementById('resetFormBtn').addEventListener('click', function () {
@@ -840,11 +1292,18 @@ Sub Registrar: Sultanganj"></textarea>
           el.value = '';
           el.classList.remove('filled-glow');
         });
+        plotRows = DEFAULT_JAMABANDI_ROWS.map(function (r) { return Object.assign({}, r); });
+        renderPlotTable();
         document.getElementById('sameAsPresent').checked = false;
-        showStatus('Form fields reset. Logged-in Email & Mobile kept safe.');
+        saveState();
+        showStatus('Form & plot table reset. Logged-in Email & Mobile kept safe.');
       });
 
-      // Automatically wire GitHub Releases download links when hosted on GitHub Pages
+      document.querySelectorAll('#web-tool input[type="text"], #web-tool select, #deedTextInput').forEach(function (el) {
+        el.addEventListener('change', saveState);
+      });
+
+      // Automatically wire GitHub Releases download links when hosted on GitHub Pages (supports forks)
       var host = window.location.hostname;
       if (host.endsWith('.github.io')) {
         var owner = host.replace('.github.io', '');
@@ -864,6 +1323,9 @@ Sub Registrar: Sultanganj"></textarea>
           if (releases) releases.setAttribute('href', repoUrl + '/releases');
         }
       }
+
+      restoreState();
+      renderPlotTable();
     })();
   </script>
 </body>
