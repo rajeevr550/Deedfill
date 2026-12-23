@@ -3,377 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DeedFill — Web Tool &amp; Bihar Bhumi Auto-Fill APK</title>
-  <meta name="description" content="Paste registered deed text, extract Bihar Bhumi fields, test the interactive 5-tab Mutation auto-fill form, and download the DeedFill Android APK." />
+  <title>DeedFill — Full Web App &amp; Bihar Bhumi Auto-Fill APK</title>
+  <meta name="description" content="Complete DeedFill web workspace: manage deeds (all 35+ fields & multi-plot tables), extract PDF/text, auto-fill Bihar Bhumi 5-tab mutation forms & live portals, manage templates, and download DeedFill v1.9 APK." />
   <link rel="icon" type="image/jpeg" href="assets/logo.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg: #F8F7F3;
-      --surface: #FFFFFF;
-      --surface-soft: #EEF4F2;
-      --primary: #0D5C54;
-      --primary-hover: #09453F;
-      --primary-soft: #D9EDE9;
-      --accent: #9B5B0F;
-      --accent-soft: #FBF1E3;
-      --text: #16211F;
-      --muted: #52635F;
-      --border: #D8E2DF;
-      --input-bg: #FCFDFC;
-      --ok: #157347;
-      --ok-soft: #E6F4EC;
-      --shadow-sm: 0 2px 10px rgba(13, 92, 84, 0.06);
-      --shadow-lg: 0 18px 44px rgba(13, 92, 84, 0.14);
-      --radius: 20px;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0E1514;
-        --surface: #151F1E;
-        --surface-soft: #1B2927;
-        --primary: #39B3A5;
-        --primary-hover: #4CC8BA;
-        --primary-soft: #153935;
-        --accent: #E0A458;
-        --accent-soft: #312516;
-        --text: #EDF4F2;
-        --muted: #A1B4B0;
-        --border: #243633;
-        --input-bg: #101918;
-        --ok: #5BD08B;
-        --ok-soft: #163322;
-        --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.25);
-        --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.42);
-      }
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
-    }
-    a { color: inherit; }
-    .container { width: 100%; max-width: 1140px; margin: 0 auto; padding: 0 20px; }
-
-    /* Header */
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      backdrop-filter: blur(12px);
-      background: color-mix(in srgb, var(--bg) 88%, transparent);
-      border-bottom: 1px solid var(--border);
-    }
-    .nav { display: flex; align-items: center; justify-content: space-between; height: 66px; gap: 14px; }
-    .brand {
-      display: flex; align-items: center; gap: 10px;
-      text-decoration: none;
-      font-family: "Fraunces", Georgia, serif;
-      font-size: 1.3rem; font-weight: 700; color: var(--primary);
-    }
-    .brand img { width: 34px; height: 34px; border-radius: 10px; object-fit: cover; }
-    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 0.92rem; font-weight: 600; }
-    .nav-links a { text-decoration: none; color: var(--muted); }
-    .nav-links a:hover { color: var(--primary); }
-    @media (max-width: 720px) { .nav-links .hide-sm { display: none; } }
-
-    /* Buttons */
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      min-height: 46px; padding: 11px 20px; border-radius: 14px;
-      font-family: inherit; font-weight: 700; font-size: 0.95rem;
-      text-decoration: none; cursor: pointer;
-      border: 1px solid transparent;
-      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
-    }
-    .btn:active { transform: translateY(1px); }
-    .btn-primary { background: #0D5C54; color: #FFFFFF; box-shadow: 0 8px 20px rgba(13, 92, 84, 0.25); }
-    .btn-primary:hover { background: #09453F; }
-    .btn-accent { background: var(--accent); color: #FFFFFF; }
-    .btn-accent:hover { opacity: 0.92; }
-    .btn-outline { background: var(--surface); color: var(--text); border-color: var(--border); }
-    .btn-outline:hover { border-color: var(--primary); color: var(--primary); }
-    .btn-sm { min-height: 38px; padding: 7px 14px; font-size: 0.85rem; border-radius: 10px; }
-
-    /* Hero */
-    .hero { padding: 42px 0 28px; }
-    .hero-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 32px; align-items: center; }
-    @media (max-width: 880px) { .hero-grid { grid-template-columns: 1fr; } }
-    .eyebrow {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 5px 13px; border-radius: 999px;
-      background: var(--accent-soft); color: var(--accent);
-      font-size: 0.8rem; font-weight: 700; margin-bottom: 14px;
-    }
-    h1 {
-      font-family: "Fraunces", Georgia, serif;
-      font-size: clamp(2rem, 4.2vw, 3.1rem);
-      line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 14px;
-    }
-    .hero-sub { font-size: 1.04rem; color: var(--muted); max-width: 540px; margin-bottom: 22px; }
-    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-    .hero-meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.84rem; color: var(--muted); }
-    .hero-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 24px; padding: 12px; box-shadow: var(--shadow-lg);
-    }
-    .hero-card img { width: 100%; display: block; border-radius: 16px; aspect-ratio: 16 / 10; object-fit: cover; }
-
-    /* Sections */
-    section { padding: 42px 0; }
-    .section-head { text-align: center; max-width: 680px; margin: 0 auto 28px; }
-    .section-head h2 {
-      font-family: "Fraunces", Georgia, serif;
-      font-size: clamp(1.55rem, 2.8vw, 2.2rem); line-height: 1.2; margin-bottom: 8px;
-    }
-    .section-head p { color: var(--muted); font-size: 0.96rem; }
-
-    .card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow-sm);
-    }
-
-    /* Interactive Web Tool */
-    .tool-grid {
-      display: grid;
-      grid-template-columns: 0.9fr 1.1fr;
-      gap: 20px;
-      align-items: start;
-    }
-    @media (max-width: 920px) { .tool-grid { grid-template-columns: 1fr; } }
-
-    label.field-label {
-      display: block; font-size: 0.8rem; font-weight: 700;
-      color: var(--muted); margin-bottom: 5px;
-    }
-    textarea, input[type="text"], input[type="email"], input[type="tel"], select {
-      width: 100%;
-      background: var(--input-bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 10px 12px;
-      font-family: inherit;
-      font-size: 0.9rem;
-      outline: none;
-      transition: border-color 0.14s ease, box-shadow 0.14s ease;
-    }
-    textarea:focus, input:focus, select:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
-    }
-    textarea { min-height: 165px; resize: vertical; line-height: 1.45; }
-
-    .status-banner {
-      margin-top: 12px;
-      padding: 10px 13px;
-      border-radius: 12px;
-      font-size: 0.86rem;
-      font-weight: 600;
-      background: var(--ok-soft);
-      color: var(--ok);
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .status-banner.show { display: flex; }
-    .status-hide-btn {
-      flex-shrink: 0;
-      border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent);
-      background: transparent;
-      color: var(--ok);
-      border-radius: 8px;
-      padding: 4px 10px;
-      font-family: inherit;
-      font-size: 0.78rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    /* Responsive Scrollable Bihar Bhumi Plot Details Table */
-    .plot-table-wrap {
-      margin-top: 14px;
-      width: 100%;
-      max-width: 100%;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      background: var(--surface);
-    }
-    table.plot-table {
-      width: 100%;
-      min-width: 880px;
-      border-collapse: collapse;
-      font-size: 0.8rem;
-    }
-    table.plot-table th {
-      background: var(--surface-soft);
-      color: var(--primary);
-      font-weight: 700;
-      text-align: left;
-      padding: 8px 7px;
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-    }
-    table.plot-table td {
-      padding: 6px 6px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: middle;
-      white-space: nowrap;
-    }
-    table.plot-table tr:last-child td { border-bottom: none; }
-    table.plot-table input[type="text"] {
-      padding: 6px 8px;
-      font-size: 0.8rem;
-      border-radius: 8px;
-      min-width: 72px;
-    }
-    table.plot-table input.boundary-input { min-width: 112px; }
-    .plot-summary-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 10px;
-      padding: 9px 12px;
-      border-radius: 10px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-size: 0.82rem;
-      font-weight: 700;
-    }
-
-    /* Responsive Centered Modal Popup (never clipped on left/top/right) */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: rgba(12, 22, 20, 0.58);
-      backdrop-filter: blur(4px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 14px;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal-card {
-      width: 100%;
-      max-width: 1040px;
-      max-height: 90vh;
-      overflow-y: auto;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 20px;
-      box-shadow: var(--shadow-lg);
-    }
-    .modal-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-
-    .toolbar {
-      display: flex; flex-wrap: wrap; align-items: center;
-      justify-content: space-between; gap: 10px;
-      margin-bottom: 14px;
-    }
-    .toggle {
-      display: inline-flex; align-items: center; gap: 8px;
-      font-size: 0.86rem; font-weight: 600; cursor: pointer;
-    }
-    .toggle input { width: 17px; height: 17px; accent-color: #0D5C54; cursor: pointer; }
-
-    .tab-bar {
-      display: flex; flex-wrap: wrap; gap: 7px;
-      padding-bottom: 12px; margin-bottom: 16px;
-      border-bottom: 1px solid var(--border);
-    }
-    .tab-btn {
-      min-height: 38px; padding: 6px 13px; border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-soft); color: var(--muted);
-      font-family: inherit; font-weight: 600; font-size: 0.83rem; cursor: pointer;
-    }
-    .tab-btn.active { background: #0D5C54; color: #FFFFFF; border-color: #0D5C54; }
-    .tab-panel { display: none; }
-    .tab-panel.active { display: block; }
-
-    .form-grid {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
-    }
-    @media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }
-    .form-field.full { grid-column: 1 / -1; }
-    .filled-glow {
-      border-color: var(--ok) !important;
-      background: color-mix(in srgb, var(--ok-soft) 55%, var(--input-bg)) !important;
-    }
-
-    /* Quick copy list */
-    .copy-list {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 8px; margin-top: 14px;
-    }
-    .copy-item {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 11px; border-radius: 10px;
-      background: var(--surface-soft); border: 1px solid var(--border);
-      font-size: 0.82rem;
-    }
-    .copy-item strong { display: block; font-size: 0.74rem; color: var(--muted); }
-    .copy-item button {
-      flex-shrink: 0; border: 1px solid var(--border);
-      background: var(--surface); color: var(--primary);
-      border-radius: 8px; padding: 5px 9px; font-weight: 700;
-      font-size: 0.74rem; cursor: pointer; font-family: inherit;
-    }
-    .copy-item button:hover { border-color: var(--primary); }
-
-    /* Download & install */
-    .install-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 22px; }
-    @media (max-width: 820px) { .install-grid { grid-template-columns: 1fr; } }
-    .checklist { list-style: none; display: grid; gap: 10px; margin-top: 12px; }
-    .checklist li {
-      display: flex; gap: 11px; align-items: flex-start;
-      padding: 11px 13px; border-radius: 12px;
-      background: var(--surface-soft); font-size: 0.92rem;
-    }
-    .badge-num {
-      flex: 0 0 25px; height: 25px; border-radius: 999px;
-      background: #0D5C54; color: #FFFFFF; font-size: 0.78rem; font-weight: 700;
-      display: inline-flex; align-items: center; justify-content: center;
-    }
-    .download-box {
-      display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
-      background: linear-gradient(155deg, #0D5C54, #083D38);
-      color: #FFFFFF; border-radius: 22px; padding: 26px; box-shadow: var(--shadow-lg);
-    }
-    .download-box p { color: rgba(255, 255, 255, 0.86); font-size: 0.93rem; }
-    .download-box .btn-light { background: #FFFFFF; color: #0D5C54; width: 100%; }
-    .download-box .btn-light:hover { background: #ECF5F3; }
-    .alt-link { font-size: 0.84rem; color: rgba(255, 255, 255, 0.88); text-decoration: underline; }
-    .mono { font-family: "JetBrains Mono", monospace; font-size: 0.82rem; }
-
-    footer {
-      border-top: 1px solid var(--border);
-      padding: 24px 0 36px; color: var(--muted); font-size: 0.86rem;
-    }
-    .footer-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
-  </style>
+  <link rel="stylesheet" href="app.css" />
 </head>
 <body>
   <header>
@@ -383,9 +19,9 @@
         <span>DeedFill</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a class="hide-sm" href="#web-tool">Web Tool</a>
+        <a class="hide-sm" href="#web-app">Web App</a>
         <a class="hide-sm" href="#install">Install APK</a>
-        <a id="navDownloadBtn" class="btn btn-primary btn-sm" href="https://github.com/rajeevr550/Deedfill/releases/latest/download/DeedFill.apk" rel="noopener noreferrer">Download APK</a>
+        <a id="navDownloadBtn" class="btn btn-primary btn-sm" href="https://github.com/rajeevr550/Deedfill/releases/latest/download/DeedFill.apk" rel="noopener noreferrer">Download v1.9 APK</a>
       </nav>
     </div>
   </header>
@@ -394,19 +30,19 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <div class="eyebrow">Bihar Bhumi Online Mutation · Web Tool + Android APK</div>
+          <div class="eyebrow">Bihar Bhumi Online Mutation · Full Web App + Android APK v1.9</div>
           <h1>Deed Data Extract &amp; Bihar Bhumi Auto-Fill</h1>
           <p class="hero-sub">
-            Test the interactive <strong>Bihar Bhumi 5-tab Mutation auto-fill tool</strong> right here in your browser, or download the <strong>DeedFill Android APK</strong> to scan PDF/photos with AI and auto-fill <span class="mono">biharbhumi.bihar.gov.in</span> directly on your phone.
+            Use the full <strong>DeedFill</strong> workspace right here in your browser — <strong>Deeds Library &amp; 35+ Field Editor</strong>, <strong>Multi-Plot Table</strong>, <strong>PDF Text Extract</strong>, <strong>Bihar Bhumi 5-Tab Auto-Fill + Centered Popup</strong>, <strong>Live Site Auto-Fill Script/Bookmarklet</strong>, and <strong>Portal Templates</strong>.
           </p>
           <div class="cta-row">
-            <a href="#web-tool" class="btn btn-primary">Open Web Auto-Fill Tool</a>
-            <a id="primaryDownloadBtn" class="btn btn-outline" href="https://github.com/rajeevr550/Deedfill/releases/latest/download/DeedFill.apk" rel="noopener noreferrer">Download Android APK</a>
+            <a href="#web-app" class="btn btn-primary">Open Web App</a>
+            <a id="primaryDownloadBtn" class="btn btn-outline" href="https://github.com/rajeevr550/Deedfill/releases/latest/download/DeedFill.apk" rel="noopener noreferrer">Download v1.9 APK</a>
           </div>
           <div class="hero-meta">
-            <span>Runs locally in browser</span>
-            <span>English &amp; Hindi labels</span>
-            <span>"Only Empty" login protection</span>
+            <span>All 3 app tabs included</span>
+            <span>Local browser storage + JSON backup</span>
+            <span>English &amp; Hindi</span>
           </div>
         </div>
         <div class="hero-card">
@@ -415,276 +51,512 @@
       </div>
     </section>
 
-    <section id="web-tool">
+    <!-- Full 3-Tab DeedFill Web App -->
+    <section id="web-app" class="workspace-section">
       <div class="container">
-        <div class="section-head">
-          <h2>Interactive DeedFill Web Tool</h2>
-          <p>Paste registered deed text (or load a sample Bihar deed), click <strong>Extract Fields</strong>, and hit <strong>Auto-Fill Form</strong> to fill all 5 Bihar Bhumi tabs.</p>
+        <div class="app-nav-bar" role="tablist" aria-label="DeedFill app sections">
+          <button type="button" class="app-tab-btn active" role="tab" aria-selected="true" data-app-tab="deeds">
+            Deeds <span class="app-tab-badge" id="deedsCountBadge">0</span>
+          </button>
+          <button type="button" class="app-tab-btn" role="tab" aria-selected="false" data-app-tab="autofill">
+            Auto-Fill
+          </button>
+          <button type="button" class="app-tab-btn" role="tab" aria-selected="false" data-app-tab="templates">
+            Templates <span class="app-tab-badge" id="templatesCountBadge">0</span>
+          </button>
         </div>
 
-        <div class="tool-grid">
-          <!-- Left: Deed Text Input & Extractor -->
-          <div class="card">
-            <div class="toolbar">
-              <h3 style="font-size: 1.05rem;">1. Registered Deed Text</h3>
-              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-outline btn-sm" id="loadSampleBtn">Load Sample Deed</button>
-                <button type="button" class="btn btn-outline btn-sm" id="clearTextBtn">Clear</button>
+        <div id="globalStatus" class="status-banner" role="status" aria-live="polite" style="margin-bottom: 14px; margin-top: 0;">
+          <span id="globalStatusText"></span>
+          <button type="button" id="hideGlobalStatusBtn" class="status-hide-btn">Hide</button>
+        </div>
+
+        <!-- TAB 1: DEEDS LIBRARY + FULL 35-FIELD EDITOR + MULTI-PLOT + PDF/TEXT EXTRACT -->
+        <div id="pane-deeds" class="workspace-pane active">
+          <div class="deeds-layout">
+            <!-- Left: Saved Deeds Library -->
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">Saved Deeds</h2>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-primary btn-xs" id="newDeedBtn">+ New Deed</button>
+                  <button type="button" class="btn btn-outline btn-xs" id="loadSampleDeedBtn">Sample</button>
+                </div>
+              </div>
+              <input type="search" id="deedSearchInput" placeholder="Search buyer, seller, plot, deed no..." aria-label="Search saved deeds" />
+              <div class="chip-row" id="deedTypeFilterRow" style="margin-top: 8px;"></div>
+              <div id="deedList" class="deed-list"></div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);">
+                <button type="button" class="btn btn-outline btn-xs" id="exportDataBtn">Export JSON</button>
+                <label class="btn btn-outline btn-xs" style="cursor: pointer;">
+                  Import JSON
+                  <input type="file" id="importDataInput" accept=".json,application/json" style="display: none;" />
+                </label>
               </div>
             </div>
-            <label class="field-label" for="deedTextInput">Paste deed text (English / Hindi / Hinglish):</label>
-            <textarea id="deedTextInput" placeholder="Example:
+
+            <!-- Right: Active Deed Extractor & Complete 35+ Field Editor -->
+            <div>
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Extract From PDF, Text, or Photos</h2>
+                    <div class="tiny muted">Select a text-based PDF / TXT to parse directly in your browser, or paste Hindi/English deed text.</div>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-accent btn-sm" id="parseTextBtn">Extract Fields</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="extractAndFillBtn">Extract &amp; Go Auto-Fill</button>
+                  </div>
+                </div>
+
+                <div class="upload-box">
+                  <div>
+                    <strong class="small">Upload Deed PDF or Photos (up to 6)</strong>
+                    <div class="tiny muted">Text PDFs extract automatically via PDF.js; scanned photos preview here (use Android APK for AI OCR).</div>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <label class="btn btn-outline btn-sm" style="cursor: pointer;">
+                      Upload PDF / TXT
+                      <input type="file" id="deedPdfInput" accept=".pdf,.txt,application/pdf,text/plain" style="display: none;" />
+                    </label>
+                    <label class="btn btn-outline btn-sm" style="cursor: pointer;">
+                      Add Photos
+                      <input type="file" id="deedPhotosInput" accept="image/*" multiple style="display: none;" />
+                    </label>
+                  </div>
+                </div>
+                <div id="photoPreviewGrid" class="thumb-grid"></div>
+
+                <div style="margin-top: 10px;">
+                  <label class="field-label" for="deedRawTextInput">Deed Text (English / Hindi / Hinglish — supports multi-plot lines):</label>
+                  <textarea id="deedRawTextInput" placeholder="Example:
+Deed Type: Sale Deed
 Deed No: 4521/2026
 Registration Date: 2026-11-18
 Buyer Name: RAJEEV RANJAN
 Buyer Father: Ram Prasad Mandal
 Relation: Son of
 Seller Name: Suresh Kumar Singh
-Seller Father: Late Mohan Singh
 Village: Sultanganj
 District: Bhagalpur
-State: Bihar
 Pin Code: 813213
-Khata No: 124
-Khesra No: 568
-Area: 1250 sq ft
-Consideration Amount: 850000
-Sub Registrar: Sultanganj"></textarea>
+Plot: Khata 110 | Khesra 151 | Acre 0 | Decimal 9.25 | North Rasta | South Nij | East Ram | West Mohan"></textarea>
+                </div>
+              </div>
 
-            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px;">
-              <button type="button" class="btn btn-accent" id="extractBtn">Extract Fields</button>
-              <button type="button" class="btn btn-primary" id="autoFillBtn">Auto-Fill 5 Tabs + Plots</button>
-            </div>
-            <div id="toolStatus" class="status-banner" role="status" aria-live="polite">
-              <span id="toolStatusText"></span>
-              <button type="button" id="hideStatusBtn" class="status-hide-btn">Hide</button>
-            </div>
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Deed Editor (All 35+ Fields)</h2>
+                    <div class="tiny muted" id="activeDeedMetaLabel">Editing deed</div>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" id="duplicateDeedBtn">Duplicate</button>
+                    <button type="button" class="btn btn-danger btn-sm" id="deleteDeedBtn">Delete</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="saveDeedBtn">Save Deed</button>
+                  </div>
+                </div>
 
-            <div style="margin-top: 18px;">
-              <h4 style="font-size: 0.9rem; margin-bottom: 4px;">Quick-Copy Extracted Values</h4>
-              <p style="font-size: 0.8rem; color: var(--muted);">Tap Copy to paste any single field directly into <strong>biharbhumi.bihar.gov.in</strong>.</p>
-              <div id="quickCopyList" class="copy-list"></div>
+                <div class="form-grid" style="margin-bottom: 10px;">
+                  <div class="form-field">
+                    <label class="field-label" for="editDeedTitle">Deed Title</label>
+                    <input id="editDeedTitle" type="text" placeholder="e.g., Sale Deed • Plot 313" />
+                  </div>
+                  <div class="form-field">
+                    <label class="field-label" for="editDeedType">Deed Type</label>
+                    <select id="editDeedType"></select>
+                  </div>
+                </div>
+
+                <!-- Dynamic 5-category field accordions matching DeedFieldCatalog -->
+                <div id="deedEditorCategories"></div>
+
+                <!-- Editable Multi-Plot Details Table -->
+                <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
+                  <div class="card-head" style="margin-bottom: 6px;">
+                    <div>
+                      <strong class="small" style="color: var(--primary);">Plot Details Table (<span id="editorPlotCount">0</span>)</strong>
+                      <div class="tiny muted">Matches Bihar Bhumi Plot Details popup columns (Khata, Khesra, Acre, Decimal, North/South/East/West).</div>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-xs" id="addEditorPlotRowBtn">+ Add Plot</button>
+                  </div>
+                  <div class="plot-table-wrap">
+                    <table class="plot-table" id="editorPlotTable">
+                      <thead>
+                        <tr>
+                          <th>क्र०</th>
+                          <th>Khata सं०</th>
+                          <th>Khesra सं०</th>
+                          <th>Acre (एकड़)</th>
+                          <th>Decimal (डिसमील)</th>
+                          <th>North (उत्तर)</th>
+                          <th>South (दक्षिण)</th>
+                          <th>East (पूर्व)</th>
+                          <th>West (पश्चिम)</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody id="editorPlotTableBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="plot-summary-bar">
+                    <span id="editorPlotSummary">कुल परिमाप : 0 एकड़, 0 डिसमील</span>
+                    <button type="button" class="btn btn-primary btn-xs" id="useDeedInAutoFillBtn">Open in Auto-Fill →</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
+        </div>
 
-          <!-- Right: Bihar Bhumi 5-Tab Mutation Mirror -->
-          <div class="card">
-            <div class="toolbar">
-              <div>
-                <h3 style="font-size: 1.05rem;">2. Bihar Bhumi Online Mutation Form</h3>
-                <div style="font-size: 0.78rem; color: var(--muted);">Application for Online Mutation (Interactive Mirror)</div>
+        <!-- TAB 2: AUTO-FILL BROWSER + PORTAL PRESETS + ZOOM + FIT POPUP + QUICK COPY + BOOKMARKLET -->
+        <div id="pane-autofill" class="workspace-pane">
+          <div class="card" id="autoFillShell">
+            <div class="browser-toolbar">
+              <div class="toolbar-row between hide-on-expand">
+                <div style="flex: 1 1 260px; display: flex; gap: 8px; align-items: center;">
+                  <label class="field-label" for="activeDeedSelect" style="margin: 0; white-space: nowrap;">Active Deed:</label>
+                  <select id="activeDeedSelect"></select>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="copyLiveBookmarkletBtn">Copy Live Site Script</button>
               </div>
+
+              <div class="toolbar-row hide-on-expand">
+                <input id="portalUrlInput" type="url" value="https://demo.deedfill.app/" aria-label="Target portal URL" style="flex: 1 1 220px;" />
+                <a id="openPortalExternalBtn" class="btn btn-outline btn-sm" href="https://biharbhumi.bihar.gov.in/Biharbhumi/" target="_blank" rel="noopener noreferrer">Open Live Site ↗</a>
+              </div>
+
+              <div class="chip-row hide-on-expand" id="portalPresetsRow"></div>
+
+              <div class="zoom-strip">
+                <div class="zoom-controls">
+                  <button type="button" class="btn btn-outline btn-xs" id="zoomOutBtn" aria-label="Zoom out">−</button>
+                  <button type="button" class="btn btn-outline btn-xs" id="zoomResetBtn"><span id="zoomPercentLabel">100%</span></button>
+                  <button type="button" class="btn btn-outline btn-xs" id="zoomInBtn" aria-label="Zoom in">+</button>
+                </div>
+                <div class="zoom-controls">
+                  <button type="button" class="btn btn-outline btn-xs" id="fitPopupBtn">Fit Popup</button>
+                  <button type="button" class="btn btn-outline btn-xs" id="toggleExpandToolbarBtn">Full</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="live-note" id="livePortalBanner" style="display: none;">
+              Government portals like <strong>biharbhumi.bihar.gov.in</strong> block iframe embedding for security. Tap <strong>Open Live Site ↗</strong> to open the portal, then run the generated <strong>Live Auto-Fill Script / Bookmarklet</strong> (under Templates or <strong>Copy Live Site Script</strong> above) to auto-fill AND center the Plot Details popup on the real site — or switch back to <strong>Bihar Bhumi Demo</strong> to test interactively right here.
+            </div>
+
+            <div id="portalZoomOuter" class="portal-viewport-outer">
+              <div id="portalZoomInner" class="portal-viewport-inner">
+                <div class="card-head" style="margin-bottom: 10px;">
+                  <div>
+                    <h3 style="font-size: 1.05rem; color: var(--primary);">Bihar Bhumi Online Mutation Form (Interactive 5-Tab Mirror)</h3>
+                    <div class="tiny muted">Matches Applicant, Plot (+ Multi-Plot Popup), Buyer, Seller, and Document tabs.</div>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-xs" id="resetPortalFormBtn">Reset Form</button>
+                </div>
+
+                <div class="tab-bar" role="tablist" aria-label="Bihar Bhumi mutation tabs">
+                  <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-portal-tab="applicant">Applicant</button>
+                  <button class="tab-btn" type="button" role="tab" aria-selected="false" data-portal-tab="plot">Plot</button>
+                  <button class="tab-btn" type="button" role="tab" aria-selected="false" data-portal-tab="buyer">Buyer</button>
+                  <button class="tab-btn" type="button" role="tab" aria-selected="false" data-portal-tab="seller">Seller</button>
+                  <button class="tab-btn" type="button" role="tab" aria-selected="false" data-portal-tab="document">Document</button>
+                </div>
+
+                <!-- Tab 1: Applicant -->
+                <div class="tab-panel active" id="panel-applicant">
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label class="field-label" for="f_applicantName">Applicant Name (आवेदक का पूरा नाम)</label>
+                      <input id="f_applicantName" type="text" placeholder="Enter Applicant Name" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_applicantFather">Father/Husband Name (पिता/पति का नाम)</label>
+                      <input id="f_applicantFather" type="text" placeholder="Enter Father/Husband Name" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_relation">Relation (संबंध चुनें)</label>
+                      <select id="f_relation">
+                        <option value="">Select Relation</option>
+                        <option value="Son of">Son of (पुत्र)</option>
+                        <option value="Wife of">Wife of (पत्नी)</option>
+                        <option value="Daughter of">Daughter of (पुत्री)</option>
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_mutationType">Mutation Type (दाखिल खारिज प्रकार)</label>
+                      <select id="f_mutationType">
+                        <option value="">--Select Mutation Type--</option>
+                        <option value="Sale-Purchase">Sale-Purchase (केवाला / विक्रय)</option>
+                        <option value="Gift">Gift (दान)</option>
+                        <option value="Partition">Partition (बंटवारा)</option>
+                        <option value="Lease">Lease (पट्टा)</option>
+                        <option value="Will">Will (वसीयत)</option>
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_email">Email (ईमेल — protected login demo)</label>
+                      <input id="f_email" type="email" value="logged-in-user@example.com" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_mobile">Mobile (मोबाइल — protected login demo)</label>
+                      <input id="f_mobile" type="tel" value="9876543210" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_presentVillage">Present Village/Town (गाँव/शहर)</label>
+                      <input id="f_presentVillage" type="text" placeholder="Village/Town Name" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_presentDistrict">District (जिला)</label>
+                      <input id="f_presentDistrict" type="text" placeholder="District Name" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_presentState">State (राज्य)</label>
+                      <input id="f_presentState" type="text" placeholder="State Name" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_presentPin">Pin Code (पिन कोड)</label>
+                      <input id="f_presentPin" type="text" placeholder="Area Pin Code" />
+                    </div>
+                    <div class="form-field full">
+                      <label class="toggle">
+                        <input type="checkbox" id="sameAsPresent" />
+                        Same as Present Address (स्थायी पता वर्तमान पते के समान है)
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Tab 2: Plot -->
+                <div class="tab-panel" id="panel-plot">
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label class="field-label" for="f_village">Mauza / Village (मौजा)</label>
+                      <input id="f_village" type="text" placeholder="Mauza / Village" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_tehsil">Anchal / Tehsil (अंचल)</label>
+                      <input id="f_tehsil" type="text" placeholder="Anchal / Circle" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_khata">Khata Number (खाता संख्या)</label>
+                      <input id="f_khata" type="text" placeholder="Khata No." />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_khesra">Plot / Khesra Number (खेसरा संख्या)</label>
+                      <input id="f_khesra" type="text" placeholder="Khesra / Plot No." />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_area">Area (रकबा / क्षेत्रफल)</label>
+                      <input id="f_area" type="text" placeholder="e.g., 0 Acre 12.5 Decimal" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_boundaries">Boundaries (चौहद्दी)</label>
+                      <input id="f_boundaries" type="text" placeholder="North/South/East/West" />
+                    </div>
+                  </div>
+
+                  <div class="card-head" style="margin-top: 16px; margin-bottom: 6px;">
+                    <div>
+                      <strong class="small" style="color: var(--primary);">बिक्रेता के जमाबंदीदार का विवरण (Plot Details Table)</strong>
+                      <div class="tiny muted">Swipe horizontally to inspect all 10 columns or open the centered popup view.</div>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-xs" id="openPlotPopupBtn">Open Popup View</button>
+                  </div>
+                  <div class="plot-table-wrap" id="inlinePlotTableHost">
+                    <table class="plot-table" id="biharPlotTable">
+                      <thead>
+                        <tr>
+                          <th>क्र०</th>
+                          <th>खाता सं०</th>
+                          <th>प्लाट/खेसरा सं०</th>
+                          <th>रकबा</th>
+                          <th>Transacted (एकड़)*</th>
+                          <th>Transacted (डिसमील)*</th>
+                          <th>Boundary North (उत्तर)*</th>
+                          <th>Boundary South (दक्षिण)*</th>
+                          <th>Boundary East (पूर्व)*</th>
+                          <th>Boundary West (पश्चिम)*</th>
+                        </tr>
+                      </thead>
+                      <tbody id="portalPlotTableBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="plot-summary-bar">
+                    <span id="portalPlotSummary">कुल परिमाप : 0 एकड़, 0 डिसमील (Filled: 0 row)</span>
+                    <button type="button" class="btn btn-outline btn-xs" id="addPortalPlotRowBtn">+ Add Jamabandi Row</button>
+                  </div>
+                </div>
+
+                <!-- Tab 3: Buyer -->
+                <div class="tab-panel" id="panel-buyer">
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label class="field-label" for="f_buyerName">Buyer Name (क्रेता का नाम)</label>
+                      <input id="f_buyerName" type="text" placeholder="Buyer Name" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_buyerFather">Father/Husband Name</label>
+                      <input id="f_buyerFather" type="text" placeholder="Buyer Father/Husband Name" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_buyerPan">Buyer PAN</label>
+                      <input id="f_buyerPan" type="text" placeholder="Buyer PAN" />
+                    </div>
+                    <div class="form-field full">
+                      <label class="field-label" for="f_buyerAddress">Buyer Address (क्रेता का पता)</label>
+                      <input id="f_buyerAddress" type="text" placeholder="Buyer Full Address" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Tab 4: Seller -->
+                <div class="tab-panel" id="panel-seller">
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label class="field-label" for="f_sellerName">Seller Name (विक्रेता का नाम)</label>
+                      <input id="f_sellerName" type="text" placeholder="Seller Name" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_sellerFather">Father/Husband Name</label>
+                      <input id="f_sellerFather" type="text" placeholder="Seller Father/Husband Name" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_sellerPan">Seller PAN</label>
+                      <input id="f_sellerPan" type="text" placeholder="Seller PAN" />
+                    </div>
+                    <div class="form-field full">
+                      <label class="field-label" for="f_sellerAddress">Seller Address (विक्रेता का पता)</label>
+                      <input id="f_sellerAddress" type="text" placeholder="Seller Full Address" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Tab 5: Document -->
+                <div class="tab-panel" id="panel-document">
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label class="field-label" for="f_deedNo">Deed / Reg. Number (दस्तावेज़ संख्या)</label>
+                      <input id="f_deedNo" type="text" placeholder="Registration Number" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_regDate">Registration Date (निबंधन तिथि)</label>
+                      <input id="f_regDate" type="text" placeholder="YYYY-MM-DD" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_amount">Consideration Amount (मूल्य ₹)</label>
+                      <input id="f_amount" type="text" placeholder="Amount" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_sro">Sub-Registrar Office (कार्यालय)</label>
+                      <input id="f_sro" type="text" placeholder="Sub-Registrar Office" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_stampDuty">Stamp Duty (स्टाम्प शुल्क ₹)</label>
+                      <input id="f_stampDuty" type="text" placeholder="Stamp Duty" />
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label" for="f_regFee">Registration Fee (निबंधन शुल्क ₹)</label>
+                      <input id="f_regFee" type="text" placeholder="Registration Fee" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sticky Auto-Fill Action Bar (matches Android bottom controls) -->
+            <div class="sticky-autofill-bar">
               <label class="toggle">
                 <input type="checkbox" id="onlyEmptyToggle" checked />
-                Only Empty (Protect Email/Mobile)
+                Only Empty (Always replaces Name &amp; Address; protects Email/Mobile)
               </label>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-outline btn-sm" id="openQuickCopyBtn">Quick Copy</button>
+                <button type="button" class="btn btn-primary btn-sm" id="autoFillNowBtn">Auto-Fill 5 Tabs + Plots</button>
+              </div>
             </div>
+          </div>
+        </div>
 
-            <div class="tab-bar" role="tablist" aria-label="Bihar Bhumi mutation tabs">
-              <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="applicant">Applicant</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="plot">Plot</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="buyer">Buyer</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="seller">Seller</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="document">Document</button>
-            </div>
-
-            <!-- Tab 1: Applicant -->
-            <div class="tab-panel active" id="panel-applicant">
+        <!-- TAB 3: PORTAL TEMPLATES + LIVE BOOKMARKLET / SCRIPT + BACKUP -->
+        <div id="pane-templates" class="workspace-pane">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title" id="templateFormHeading">New Portal Template</h2>
+                <button type="button" class="btn btn-outline btn-xs" id="resetTemplateFormBtn">Clear</button>
+              </div>
               <div class="form-grid">
                 <div class="form-field">
-                  <label class="field-label" for="f_applicantName">Applicant Name (आवेदक का पूरा नाम)</label>
-                  <input id="f_applicantName" type="text" placeholder="Enter Applicant Name" />
+                  <label class="field-label" for="tplNameInput">Template Name</label>
+                  <input id="tplNameInput" type="text" placeholder="e.g., Bihar Bhumi Mutation" />
                 </div>
                 <div class="form-field">
-                  <label class="field-label" for="f_applicantFather">Father/Husband Name (पिता/पति का नाम)</label>
-                  <input id="f_applicantFather" type="text" placeholder="Enter Father/Husband Name" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_relation">Relation (संबंध चुनें)</label>
-                  <select id="f_relation">
-                    <option value="">Select Relation</option>
-                    <option value="Son of">Son of (पुत्र)</option>
-                    <option value="Wife of">Wife of (पत्नी)</option>
-                    <option value="Daughter of">Daughter of (पुत्री)</option>
-                  </select>
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_mutationType">Mutation Type (दाखिल खारिज प्रकार)</label>
-                  <select id="f_mutationType">
-                    <option value="">--Select Mutation Type--</option>
-                    <option value="Sale-Purchase">Sale-Purchase (केवाला / विक्रय)</option>
-                    <option value="Gift">Gift (दान)</option>
-                    <option value="Partition">Partition (बंटवारा)</option>
-                    <option value="Lease">Lease (पट्टा)</option>
-                    <option value="Will">Will (वसीयत)</option>
-                  </select>
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_email">Email (ईमेल — pre-filled login demo)</label>
-                  <input id="f_email" type="email" value="logged-in-user@example.com" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_mobile">Mobile (मोबाइल — pre-filled login demo)</label>
-                  <input id="f_mobile" type="tel" value="9876543210" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_presentVillage">Present Village/Town (गाँव/शहर)</label>
-                  <input id="f_presentVillage" type="text" placeholder="Village/Town Name" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_presentDistrict">District (जिला)</label>
-                  <input id="f_presentDistrict" type="text" placeholder="District Name" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_presentState">State (राज्य)</label>
-                  <input id="f_presentState" type="text" placeholder="State Name" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_presentPin">Pin Code (पिन कोड)</label>
-                  <input id="f_presentPin" type="text" placeholder="Area Pin Code" />
+                  <label class="field-label" for="tplUrlInput">Portal URL</label>
+                  <input id="tplUrlInput" type="url" placeholder="https://biharbhumi.bihar.gov.in/..." />
                 </div>
                 <div class="form-field full">
-                  <label class="toggle">
-                    <input type="checkbox" id="sameAsPresent" />
-                    Same as Present Address (स्थायी पता वर्तमान पते के समान है)
+                  <label class="field-label" for="tplNotesInput">Notes (optional)</label>
+                  <input id="tplNotesInput" type="text" placeholder="Custom selectors or tab instructions" />
+                </div>
+              </div>
+              <div style="margin-top: 12px;">
+                <div class="card-head" style="margin-bottom: 6px;">
+                  <strong class="small">Custom Field Mappings (Deed Field → CSS Selector)</strong>
+                  <button type="button" class="btn btn-outline btn-xs" id="addMappingRowBtn">+ Add Mapping</button>
+                </div>
+                <div id="templateMappingsList"></div>
+              </div>
+              <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px;">
+                <button type="button" class="btn btn-primary btn-sm" id="saveTemplateBtn">Save Template</button>
+              </div>
+
+              <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);">
+                <h3 class="small" style="margin-bottom: 8px;">Saved Templates</h3>
+                <div id="savedTemplatesList"></div>
+              </div>
+            </div>
+
+            <div>
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Live Portal Auto-Fill Script &amp; Bookmarklet</h2>
+                    <div class="tiny muted">Works directly on live <span class="mono">biharbhumi.bihar.gov.in</span> in Chrome/Edge desktop — includes Multi-Plot matching, Name/Address force-replace, Email/Mobile protection, and v1.9 popup centering.</div>
+                  </div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center;">
+                  <button type="button" class="btn btn-primary btn-sm" id="generateScriptBtn">Refresh Script</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="copyScriptBtn">Copy Console Script</button>
+                  <a id="bookmarkletLink" class="btn btn-accent btn-sm" href="#">Drag to Bookmarks: DeedFill</a>
+                </div>
+                <textarea id="liveScriptOutput" class="code-box" readonly aria-label="Generated Bihar Bhumi auto-fill script"></textarea>
+              </div>
+
+              <div class="card">
+                <h2 class="card-title" style="margin-bottom: 6px;">Local Data &amp; Backup</h2>
+                <p class="tiny muted" style="margin-bottom: 10px;">All saved deeds, plot rows, and templates stay 100% inside your browser's local storage. Export JSON anytime for backup.</p>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-outline btn-sm" id="exportAllBtn">Export Full Backup (.json)</button>
+                  <label class="btn btn-outline btn-sm" style="cursor: pointer;">
+                    Restore Backup
+                    <input type="file" id="importAllInput" accept=".json,application/json" style="display: none;" />
                   </label>
+                  <button type="button" class="btn btn-danger btn-sm" id="wipeAllDataBtn">Reset All Local Data</button>
                 </div>
               </div>
-            </div>
-
-            <!-- Tab 2: Plot -->
-            <div class="tab-panel" id="panel-plot">
-              <div class="form-grid">
-                <div class="form-field">
-                  <label class="field-label" for="f_village">Mauza / Village (मौजा)</label>
-                  <input id="f_village" type="text" placeholder="Mauza / Village" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_tehsil">Anchal / Tehsil (अंचल)</label>
-                  <input id="f_tehsil" type="text" placeholder="Anchal / Circle" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_khata">Khata Number (खाता संख्या)</label>
-                  <input id="f_khata" type="text" placeholder="Khata No." />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_khesra">Plot / Khesra Number (खेसरा संख्या)</label>
-                  <input id="f_khesra" type="text" placeholder="Khesra / Plot No." />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_area">Area (रकबा / क्षेत्रफल)</label>
-                  <input id="f_area" type="text" placeholder="e.g., 1250 sq ft" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_boundaries">Boundaries (चौहद्दी)</label>
-                  <input id="f_boundaries" type="text" placeholder="North/South/East/West" />
-                </div>
-              </div>
-
-              <div class="toolbar" style="margin-top: 18px; margin-bottom: 6px;">
-                <div>
-                  <strong style="font-size: 0.92rem; color: var(--primary);">Plot Details Table (Multi-Plot Auto-Fill)</strong>
-                  <div style="font-size: 0.77rem; color: var(--muted);">Swipe left-right cleanly — matches Khata + Khesra automatically from deed text.</div>
-                </div>
-                <button type="button" class="btn btn-outline btn-sm" id="openPlotPopupBtn">Open Popup View</button>
-              </div>
-              <div class="plot-table-wrap" id="inlinePlotTableHost">
-                <table class="plot-table" id="biharPlotTable">
-                  <thead>
-                    <tr>
-                      <th>क्र०</th>
-                      <th>खाता सं०</th>
-                      <th>खेसरा सं०</th>
-                      <th>रकबा</th>
-                      <th>Transacted (एकड़)*</th>
-                      <th>Transacted (डिसमील)*</th>
-                      <th>Boundary North (उत्तर)*</th>
-                      <th>Boundary South (दक्षिण)*</th>
-                      <th>Boundary East (पूर्व)*</th>
-                      <th>Boundary West (पश्चिम)*</th>
-                    </tr>
-                  </thead>
-                  <tbody id="plotTableBody"></tbody>
-                </table>
-              </div>
-              <div class="plot-summary-bar">
-                <span id="plotTotalSummary">कुल परिमाप : 0 एकड़, 0 डिसमील (Filled: 0 row)</span>
-                <button type="button" class="btn btn-outline btn-sm" id="addManualPlotRowBtn">+ Add Plot Row</button>
-              </div>
-            </div>
-
-            <!-- Tab 3: Buyer -->
-            <div class="tab-panel" id="panel-buyer">
-              <div class="form-grid">
-                <div class="form-field">
-                  <label class="field-label" for="f_buyerName">Buyer Name (क्रेता का नाम)</label>
-                  <input id="f_buyerName" type="text" placeholder="Buyer Name" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_buyerFather">Father/Husband Name</label>
-                  <input id="f_buyerFather" type="text" placeholder="Buyer Father/Husband Name" />
-                </div>
-                <div class="form-field full">
-                  <label class="field-label" for="f_buyerAddress">Buyer Address (क्रेता का पता)</label>
-                  <input id="f_buyerAddress" type="text" placeholder="Buyer Full Address" />
-                </div>
-              </div>
-            </div>
-
-            <!-- Tab 4: Seller -->
-            <div class="tab-panel" id="panel-seller">
-              <div class="form-grid">
-                <div class="form-field">
-                  <label class="field-label" for="f_sellerName">Seller Name (विक्रेता का नाम)</label>
-                  <input id="f_sellerName" type="text" placeholder="Seller Name" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_sellerFather">Father/Husband Name</label>
-                  <input id="f_sellerFather" type="text" placeholder="Seller Father/Husband Name" />
-                </div>
-                <div class="form-field full">
-                  <label class="field-label" for="f_sellerAddress">Seller Address (विक्रेता का पता)</label>
-                  <input id="f_sellerAddress" type="text" placeholder="Seller Full Address" />
-                </div>
-              </div>
-            </div>
-
-            <!-- Tab 5: Document -->
-            <div class="tab-panel" id="panel-document">
-              <div class="form-grid">
-                <div class="form-field">
-                  <label class="field-label" for="f_deedNo">Deed / Reg. Number (दस्तावेज़ संख्या)</label>
-                  <input id="f_deedNo" type="text" placeholder="Registration Number" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_regDate">Registration Date (निबंधन तिथि)</label>
-                  <input id="f_regDate" type="text" placeholder="YYYY-MM-DD" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_amount">Consideration Amount (मूल्य ₹)</label>
-                  <input id="f_amount" type="text" placeholder="Amount" />
-                </div>
-                <div class="form-field">
-                  <label class="field-label" for="f_sro">Sub-Registrar Office (कार्यालय)</label>
-                  <input id="f_sro" type="text" placeholder="Sub-Registrar Office" />
-                </div>
-              </div>
-            </div>
-
-            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; justify-content: space-between;">
-              <button type="button" class="btn btn-outline btn-sm" id="resetFormBtn">Reset Form Fields</button>
-              <a class="btn btn-outline btn-sm" href="https://biharbhumi.bihar.gov.in/" target="_blank" rel="noopener noreferrer">Open Bihar Bhumi Portal ↗</a>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="install">
+    <!-- APK Download Section -->
+    <section id="install" class="install-section">
       <div class="container install-grid">
         <div class="card">
           <h2 style="font-family: 'Fraunces', Georgia, serif; font-size: 1.55rem; margin-bottom: 6px;">Install DeedFill Android App</h2>
-          <p style="color: var(--muted); font-size: 0.92rem;">For PDF/photo AI scanning and direct auto-fill on <strong>biharbhumi.bihar.gov.in</strong>.</p>
+          <p class="muted small">For scanned PDF/photo Gemini AI extraction, Google account cloud sync, and built-in persistent WebView auto-fill on <strong>biharbhumi.bihar.gov.in</strong>.</p>
           <ol class="checklist">
             <li><span class="badge-num">1</span><span>Tap <strong>Download DeedFill.apk</strong> on your Android phone.</span></li>
             <li><span class="badge-num">2</span><span>Open the downloaded <span class="mono">.apk</span> file from Downloads.</span></li>
@@ -695,9 +567,9 @@ Sub Registrar: Sultanganj"></textarea>
 
         <aside class="download-box">
           <div>
-            <div style="font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.85; margin-bottom: 8px;">Direct APK Download</div>
+            <div style="font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.85; margin-bottom: 8px;">Direct APK Download</div>
             <h2 style="font-family: 'Fraunces', Georgia, serif; font-size: 1.8rem; line-height: 1.15; margin-bottom: 10px;">DeedFill v1.9 for Android</h2>
-            <p>All pasted deed text in this web tool stays 100% in your browser. On Android, saved deeds are isolated per Google account.</p>
+            <p>Includes wide 1360px desktop mode, closed-loop popup centering + <strong>Fit Popup</strong> button, multi-plot auto-fill, and Name/Address force-replace.</p>
           </div>
           <div style="display: grid; gap: 10px;">
             <a id="boxDownloadBtn" class="btn btn-light" href="https://github.com/rajeevr550/Deedfill/releases/latest/download/DeedFill.apk" rel="noopener noreferrer">Download DeedFill.apk</a>
@@ -718,22 +590,23 @@ Sub Registrar: Sultanganj"></textarea>
     </div>
   </footer>
 
+  <!-- Centered Plot Details Modal Popup -->
   <div id="plotModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="plotModalTitle">
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h3 id="plotModalTitle" style="font-family: 'Fraunces', Georgia, serif; color: var(--primary); font-size: 1.25rem;">Plot Details (Bihar Bhumi Popup View)</h3>
-          <div style="font-size: 0.8rem; color: var(--muted);">Centered inside screen with horizontal scroll — no left, top, or right side clipping.</div>
+          <h3 id="plotModalTitle" style="font-family: 'Fraunces', Georgia, serif; color: var(--primary); font-size: 1.2rem;">बिक्रेता के जमाबंदीदार का विवरण (Plot Details Popup)</h3>
+          <div class="tiny muted">Centered cleanly inside screen with smooth horizontal scroll — no left/top/right clipping.</div>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-primary btn-sm" id="modalAutoFillBtn">Auto-Fill Plots</button>
-          <button type="button" class="btn btn-outline btn-sm" id="closePlotPopupBtn">Close</button>
+          <button type="button" class="btn btn-primary btn-xs" id="modalAutoFillBtn">Auto-Fill Plots</button>
+          <button type="button" class="btn btn-outline btn-xs" id="closePlotPopupBtn">Close</button>
         </div>
       </div>
       <div id="modalPlotTableHost"></div>
       <div class="plot-summary-bar" style="margin-top: 12px;">
         <span id="modalPlotSummary">कुल परिमाप : 0 एकड़, 0 डिसमील</span>
-        <span>क्या उपरोक्त जमाबंदी से जमीन का दाखिल-खारिज होना है ?
+        <span>क्या विक्रेता स्वयं जमाबंदीदार हैं ?
           <label style="margin-left: 8px;"><input type="radio" name="mutationYesNo" value="yes" /> Yes</label>
           <label style="margin-left: 8px;"><input type="radio" name="mutationYesNo" value="no" /> No</label>
         </span>
@@ -741,592 +614,20 @@ Sub Registrar: Sultanganj"></textarea>
     </div>
   </div>
 
-  <script>
-    (function () {
-      var STORAGE_KEY = 'deedfill_web_state_v15';
+  <!-- Quick-Copy Sheet Modal -->
+  <div id="quickCopyBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="quickCopyTitle">
+    <div class="modal-card narrow">
+      <div class="modal-head">
+        <div>
+          <h3 id="quickCopyTitle" style="font-family: 'Fraunces', Georgia, serif; color: var(--primary); font-size: 1.2rem;">Quick-Copy Deed Fields</h3>
+          <div class="tiny muted">Tap any value to copy for manual paste into Bihar Bhumi dropdowns or fields.</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" id="closeQuickCopyBtn">Close</button>
+      </div>
+      <div id="quickCopyList" class="copy-list"></div>
+    </div>
+  </div>
 
-      var DEFAULT_JAMABANDI_ROWS = [
-        { sr: 1, khata: '110', khesra: '151', rakba: '0 ए 9.25 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
-        { sr: 2, khata: '11', khesra: '153', rakba: '0 ए 2 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
-        { sr: 3, khata: '10', khesra: '185/471', rakba: '0 ए 0 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
-        { sr: 4, khata: '10', khesra: '313', rakba: '0 ए 67 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
-        { sr: 5, khata: '10', khesra: '347', rakba: '0 ए 17 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
-        { sr: 6, khata: '10', khesra: '350', rakba: '0 ए 25 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' },
-        { sr: 7, khata: '10', khesra: '352', rakba: '0 ए 34 डि 0 हे', acre: '', decimal: '', north: '', south: '', east: '', west: '' }
-      ];
-
-      var SAMPLE_DEED = [
-        'Deed Type: Sale Deed',
-        'Deed No: 4521/2026',
-        'Registration Date: 2026-11-18',
-        'Buyer Name: RAJEEV RANJAN',
-        'Buyer Father: Ram Prasad Mandal',
-        'Relation: Son of',
-        'Buyer Address: Station Road, Sultanganj, Bhagalpur, Bihar - 813213',
-        'Seller Name: Suresh Kumar Singh',
-        'Seller Father: Late Mohan Singh',
-        'Seller Address: Akbarnagar, Bhagalpur, Bihar - 812004',
-        'Village: Sultanganj',
-        'Tehsil: Sultanganj',
-        'District: Bhagalpur',
-        'State: Bihar',
-        'Pin Code: 813213',
-        'Khata No: 10',
-        'Khesra No: 313',
-        'Area: 0 Acre 12.5 Decimal',
-        'Boundaries: North - Road, South - Nij, East - Verma Ji, West - Lane',
-        'Consideration Amount: 850000',
-        'Sub Registrar: Sultanganj',
-        'Plot: Khata 110 | Khesra 151 | Acre 0 | Decimal 9.25 | North Rasta | South Nij | East Ram | West Mohan',
-        'Plot: Khata 10 | Khesra 185/471 | Acre 0 | Decimal 4.5 | North Canal | South Road | East Sohan | West Hari',
-        'Plot: Khata 10 | Khesra 313 | Acre 0 | Decimal 12.5 | North Road | South Nij | East Verma Ji | West Lane'
-      ].join('\n');
-
-      var FIELD_LABELS = {
-        deedType: 'Mutation Type',
-        deedNo: 'Deed / Reg. No.',
-        regDate: 'Registration Date',
-        buyerName: 'Buyer Name',
-        buyerFather: 'Buyer Father/Husband',
-        relation: 'Relation',
-        buyerAddress: 'Buyer Address',
-        sellerName: 'Seller Name',
-        sellerFather: 'Seller Father/Husband',
-        sellerAddress: 'Seller Address',
-        village: 'Village / Mauza',
-        tehsil: 'Tehsil / Anchal',
-        district: 'District',
-        state: 'State',
-        pinCode: 'Pin Code',
-        khata: 'Khata No.',
-        khesra: 'Khesra / Plot No.',
-        area: 'Area',
-        boundaries: 'Boundaries',
-        amount: 'Consideration (₹)',
-        sro: 'Sub-Registrar Office'
-      };
-
-      var extracted = {};
-      var plotRows = DEFAULT_JAMABANDI_ROWS.map(function (r) { return Object.assign({}, r); });
-
-      function toAsciiDigits(s) {
-        var map = { '०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9' };
-        return (s || '').toString().replace(/[०-९]/g, function (ch) { return map[ch] || ch; });
-      }
-
-      function normPlotNum(s) {
-        var t = toAsciiDigits(s).toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, '').replace(/[^0-9a-z\/\-]/g, '');
-        if (!t) return '';
-        return t.split('/').map(function (part) { return part.replace(/^0+(\d)/, '$1'); }).join('/');
-      }
-
-      function showStatus(msg) {
-        document.getElementById('toolStatusText').textContent = msg;
-        document.getElementById('toolStatus').classList.add('show');
-      }
-
-      function hideStatus() {
-        document.getElementById('toolStatus').classList.remove('show');
-      }
-
-      function copyText(text, btn) {
-        function done() {
-          if (!btn) return;
-          btn.textContent = 'Copied';
-          setTimeout(function () { btn.textContent = 'Copy'; }, 1200);
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
-        } else {
-          fallbackCopy(text, done);
-        }
-      }
-
-      function fallbackCopy(text, cb) {
-        try {
-          var ta = document.createElement('textarea');
-          ta.value = text;
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-          if (cb) cb();
-        } catch (e) {}
-      }
-
-      function parseLineValue(text, patterns) {
-        var lines = text.split(/\r?\n/);
-        for (var i = 0; i < lines.length; i++) {
-          var line = lines[i].trim();
-          for (var j = 0; j < patterns.length; j++) {
-            var m = line.match(patterns[j]);
-            if (m && m[1]) return m[1].trim();
-          }
-        }
-        return '';
-      }
-
-      function normalizeMutationType(raw) {
-        var v = (raw || '').toLowerCase();
-        if (v.indexOf('gift') !== -1 || v.indexOf('दान') !== -1) return 'Gift';
-        if (v.indexOf('part') !== -1 || v.indexOf('बंटवारा') !== -1) return 'Partition';
-        if (v.indexOf('lease') !== -1 || v.indexOf('पट्टा') !== -1) return 'Lease';
-        if (v.indexOf('will') !== -1 || v.indexOf('वसीयत') !== -1) return 'Will';
-        if (v.indexOf('sale') !== -1 || v.indexOf('केवाला') !== -1 || v.indexOf('विक्रय') !== -1) return 'Sale-Purchase';
-        return '';
-      }
-
-      function normalizeRelation(raw) {
-        var v = (raw || '').toLowerCase();
-        if (v.indexOf('wife') !== -1 || v.indexOf('w/o') !== -1 || v.indexOf('पत्नी') !== -1) return 'Wife of';
-        if (v.indexOf('daughter') !== -1 || v.indexOf('d/o') !== -1 || v.indexOf('पुत्री') !== -1) return 'Daughter of';
-        if (v.indexOf('son') !== -1 || v.indexOf('s/o') !== -1 || v.indexOf('पुत्र') !== -1) return 'Son of';
-        return '';
-      }
-
-      function parsePlotEntries(text) {
-        var out = [];
-        var lines = text.split(/\r?\n/);
-        lines.forEach(function (rawLine) {
-          var line = toAsciiDigits(rawLine).trim();
-          if (!/^plot\s*[:\-]/i.test(line) && line.indexOf('|') === -1) return;
-          if (!/(khesra|khasra|खेसरा|khata|खाता)/i.test(line)) return;
-          var parts = line.replace(/^plot\s*[:\-]\s*/i, '').split('|');
-          var obj = { khata: '', khesra: '', acre: '', decimal: '', north: '', south: '', east: '', west: '' };
-          parts.forEach(function (p) {
-            var seg = p.trim();
-            var m;
-            if ((m = seg.match(/^(?:khata|खाता)(?:\s*no)?\s*[:\-]?\s*(.+)$/i))) obj.khata = m[1].trim();
-            else if ((m = seg.match(/^(?:khesra|khasra|plot|खेसरा)(?:\s*no)?\s*[:\-]?\s*(.+)$/i))) obj.khesra = m[1].trim();
-            else if ((m = seg.match(/^(?:acre|एकड़)\s*[:\-]?\s*([0-9.]+)/i))) obj.acre = m[1].trim();
-            else if ((m = seg.match(/^(?:decimal|dismil|dec|डिसमील)\s*[:\-]?\s*([0-9.]+)/i))) obj.decimal = m[1].trim();
-            else if ((m = seg.match(/^(?:north|उत्तर)\s*[:\-]?\s*(.+)$/i))) obj.north = m[1].trim();
-            else if ((m = seg.match(/^(?:south|दक्षिण)\s*[:\-]?\s*(.+)$/i))) obj.south = m[1].trim();
-            else if ((m = seg.match(/^(?:east|पूर्व)\s*[:\-]?\s*(.+)$/i))) obj.east = m[1].trim();
-            else if ((m = seg.match(/^(?:west|पश्चिम)\s*[:\-]?\s*(.+)$/i))) obj.west = m[1].trim();
-          });
-          if (obj.khesra || obj.khata) out.push(obj);
-        });
-        return out;
-      }
-
-      function extractFromText(text) {
-        var data = {
-          deedType: normalizeMutationType(parseLineValue(text, [/^(?:deed\s*type|mutation\s*type|प्रकार)\s*[:\-]\s*(.+)$/i])),
-          deedNo: parseLineValue(text, [/^(?:deed\s*(?:no|number)|reg(?:istration)?\s*(?:no|number)|दस्तावेज़\s*संख्या)\s*[:\-]\s*(.+)$/i]),
-          regDate: parseLineValue(text, [/^(?:reg(?:istration)?\s*date|date|निबंधन\s*तिथि)\s*[:\-]\s*(.+)$/i]),
-          buyerName: parseLineValue(text, [/^(?:buyer\s*name|applicant\s*name|vendee|क्रेता\s*का\s*नाम|आवेदक\s*का\s*नाम)\s*[:\-]\s*(.+)$/i]),
-          buyerFather: parseLineValue(text, [/^(?:buyer\s*father|applicant\s*father|father\s*(?:name)?|husband\s*(?:name)?|पिता\s*(?:\/पति)?\s*का\s*नाम)\s*[:\-]\s*(.+)$/i]),
-          relation: normalizeRelation(parseLineValue(text, [/^(?:relation|संबंध)\s*[:\-]\s*(.+)$/i])),
-          buyerAddress: parseLineValue(text, [/^(?:buyer\s*address|क्रेता\s*का\s*पता)\s*[:\-]\s*(.+)$/i]),
-          sellerName: parseLineValue(text, [/^(?:seller\s*name|vendor|विक्रेता\s*का\s*नाम)\s*[:\-]\s*(.+)$/i]),
-          sellerFather: parseLineValue(text, [/^(?:seller\s*father|विक्रेता\s*पिता)\s*[:\-]\s*(.+)$/i]),
-          sellerAddress: parseLineValue(text, [/^(?:seller\s*address|विक्रेता\s*का\s*पता)\s*[:\-]\s*(.+)$/i]),
-          village: parseLineValue(text, [/^(?:village|mauza|ward|मौजा|गाँव)\s*[:\-]\s*(.+)$/i]),
-          tehsil: parseLineValue(text, [/^(?:tehsil|anchal|circle|taluka|अंचल)\s*[:\-]\s*(.+)$/i]),
-          district: parseLineValue(text, [/^(?:district|जिला)\s*[:\-]\s*(.+)$/i]),
-          state: parseLineValue(text, [/^(?:state|राज्य)\s*[:\-]\s*(.+)$/i]),
-          pinCode: parseLineValue(text, [/^(?:pin\s*code|pincode|पिन\s*कोड)\s*[:\-]\s*(.+)$/i]),
-          khata: parseLineValue(text, [/^(?:khata\s*(?:no|number)?|gata\s*(?:no|number)?|खाता\s*संख्या)\s*[:\-]\s*(.+)$/i]),
-          khesra: parseLineValue(text, [/^(?:khesra\s*(?:no|number)?|plot\s*(?:no|number)?|survey\s*(?:no|number)?|खेसरा\s*संख्या)\s*[:\-]\s*(.+)$/i]),
-          area: parseLineValue(text, [/^(?:area|rakba|रकबा|क्षेत्रफल)\s*[:\-]\s*(.+)$/i]),
-          boundaries: parseLineValue(text, [/^(?:boundaries|boundary|chauhaddi|चौहद्दी)\s*[:\-]\s*(.+)$/i]),
-          amount: parseLineValue(text, [/^(?:consideration\s*amount|amount|value|मूल्य)\s*[:\-]\s*(.+)$/i]),
-          sro: parseLineValue(text, [/^(?:sub\s*registrar|sro|कार्यालय)\s*[:\-]\s*(.+)$/i]),
-          plots: parsePlotEntries(text)
-        };
-        if (!data.deedType && text.trim()) data.deedType = 'Sale-Purchase';
-        return data;
-      }
-
-      function renderQuickCopy(data) {
-        var container = document.getElementById('quickCopyList');
-        while (container.firstChild) container.removeChild(container.firstChild);
-
-        function addCard(label, val) {
-          var item = document.createElement('div');
-          item.className = 'copy-item';
-          var textWrap = document.createElement('div');
-          textWrap.style.minWidth = '0';
-          var lbl = document.createElement('strong');
-          lbl.textContent = label;
-          var valEl = document.createElement('span');
-          valEl.textContent = val;
-          valEl.style.wordBreak = 'break-word';
-          textWrap.appendChild(lbl);
-          textWrap.appendChild(valEl);
-
-          var copyBtn = document.createElement('button');
-          copyBtn.type = 'button';
-          copyBtn.textContent = 'Copy';
-          copyBtn.addEventListener('click', function () { copyText(val, copyBtn); });
-
-          item.appendChild(textWrap);
-          item.appendChild(copyBtn);
-          container.appendChild(item);
-        }
-
-        Object.keys(FIELD_LABELS).forEach(function (k) {
-          if (data[k]) addCard(FIELD_LABELS[k], data[k]);
-        });
-        (data.plots || []).forEach(function (p) {
-          var prefix = 'Plot ' + (p.khesra || p.khata);
-          if (p.acre !== '') addCard(prefix + ' • Acre', p.acre);
-          if (p.decimal !== '') addCard(prefix + ' • Decimal', p.decimal);
-          if (p.north) addCard(prefix + ' • North', p.north);
-          if (p.south) addCard(prefix + ' • South', p.south);
-          if (p.east) addCard(prefix + ' • East', p.east);
-          if (p.west) addCard(prefix + ' • West', p.west);
-        });
-      }
-
-      function updatePlotSummary() {
-        var totalAcre = 0;
-        var totalDec = 0;
-        var filledRows = 0;
-        plotRows.forEach(function (r) {
-          var a = parseFloat(r.acre);
-          var d = parseFloat(r.decimal);
-          if (!isNaN(a)) totalAcre += a;
-          if (!isNaN(d)) totalDec += d;
-          if (r.acre || r.decimal || r.north || r.south || r.east || r.west) filledRows++;
-        });
-        var summary = 'कुल परिमाप : ' + Number(totalAcre.toFixed(3)) + ' एकड़, ' + Number(totalDec.toFixed(3)) + ' डिसमील (Filled: ' + filledRows + ' row)';
-        document.getElementById('plotTotalSummary').textContent = summary;
-        document.getElementById('modalPlotSummary').textContent = summary;
-      }
-
-      function renderPlotTable() {
-        var tbody = document.getElementById('plotTableBody');
-        while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
-
-        plotRows.forEach(function (r, idx) {
-          var tr = document.createElement('tr');
-          function tdText(txt) {
-            var td = document.createElement('td');
-            td.textContent = txt;
-            return td;
-          }
-          tr.appendChild(tdText(String(idx + 1)));
-          tr.appendChild(tdText(r.khata || '-'));
-          tr.appendChild(tdText(r.khesra || '-'));
-          tr.appendChild(tdText(r.rakba || '-'));
-
-          ['acre', 'decimal', 'north', 'south', 'east', 'west'].forEach(function (key) {
-            var td = document.createElement('td');
-            var inp = document.createElement('input');
-            inp.type = 'text';
-            inp.value = r[key] || '';
-            inp.placeholder = key === 'acre' ? '0' : (key === 'decimal' ? '0.00' : '');
-            if (key === 'north' || key === 'south' || key === 'east' || key === 'west') {
-              inp.className = 'boundary-input';
-            }
-            if (r[key]) inp.classList.add('filled-glow');
-            inp.setAttribute('aria-label', 'Row ' + (idx + 1) + ' ' + key);
-            inp.addEventListener('input', function () {
-              plotRows[idx][key] = inp.value;
-              inp.classList.toggle('filled-glow', inp.value.trim() !== '');
-              updatePlotSummary();
-              saveState();
-            });
-            td.appendChild(inp);
-            tr.appendChild(td);
-          });
-          tbody.appendChild(tr);
-        });
-        updatePlotSummary();
-      }
-
-      function fillPlotRowsFromExtracted(plots, onlyEmpty) {
-        var cellsFilled = 0;
-        if (!plots || !plots.length) return 0;
-
-        plots.forEach(function (src) {
-          var sKhata = normPlotNum(src.khata);
-          var sKhesra = normPlotNum(src.khesra);
-          var targetIdx = -1;
-          for (var i = 0; i < plotRows.length; i++) {
-            if (sKhata && sKhesra && normPlotNum(plotRows[i].khata) === sKhata && normPlotNum(plotRows[i].khesra) === sKhesra) {
-              targetIdx = i; break;
-            }
-          }
-          if (targetIdx === -1 && sKhesra) {
-            for (var j = 0; j < plotRows.length; j++) {
-              if (normPlotNum(plotRows[j].khesra) === sKhesra) { targetIdx = j; break; }
-            }
-          }
-          if (targetIdx === -1) return;
-
-          var row = plotRows[targetIdx];
-          ['acre', 'decimal', 'north', 'south', 'east', 'west'].forEach(function (k) {
-            var val = (src[k] || '').toString().trim();
-            if (!val) return;
-            if (onlyEmpty && (row[k] || '').toString().trim() !== '') return;
-            row[k] = val;
-            cellsFilled++;
-          });
-        });
-
-        renderPlotTable();
-        return cellsFilled;
-      }
-
-      function setFieldValue(id, value, onlyEmpty) {
-        var el = document.getElementById(id);
-        if (!el || !value) return false;
-        if (onlyEmpty && el.value.trim() !== '') return false;
-        el.value = value;
-        el.classList.add('filled-glow');
-        return true;
-      }
-
-      function autoFillForm(data) {
-        var onlyEmpty = document.getElementById('onlyEmptyToggle').checked;
-        var mapping = [
-          ['f_applicantName', data.buyerName],
-          ['f_applicantFather', data.buyerFather],
-          ['f_relation', data.relation],
-          ['f_mutationType', data.deedType],
-          ['f_presentVillage', data.village],
-          ['f_presentDistrict', data.district],
-          ['f_presentState', data.state],
-          ['f_presentPin', data.pinCode],
-          ['f_village', data.village],
-          ['f_tehsil', data.tehsil],
-          ['f_khata', data.khata],
-          ['f_khesra', data.khesra],
-          ['f_area', data.area],
-          ['f_boundaries', data.boundaries],
-          ['f_buyerName', data.buyerName],
-          ['f_buyerFather', data.buyerFather],
-          ['f_buyerAddress', data.buyerAddress],
-          ['f_sellerName', data.sellerName],
-          ['f_sellerFather', data.sellerFather],
-          ['f_sellerAddress', data.sellerAddress],
-          ['f_deedNo', data.deedNo],
-          ['f_regDate', data.regDate],
-          ['f_amount', data.amount],
-          ['f_sro', data.sro]
-        ];
-        var FORCE_REPLACE_IDS = [
-          'f_applicantName', 'f_applicantFather', 'f_relation',
-          'f_presentVillage', 'f_presentDistrict', 'f_presentState', 'f_presentPin',
-          'f_village', 'f_tehsil',
-          'f_buyerName', 'f_buyerFather', 'f_buyerAddress',
-          'f_sellerName', 'f_sellerFather', 'f_sellerAddress'
-        ];
-        var filled = 0;
-        mapping.forEach(function (pair) {
-          var shouldOnlyEmpty = FORCE_REPLACE_IDS.indexOf(pair[0]) !== -1 ? false : onlyEmpty;
-          if (setFieldValue(pair[0], pair[1], shouldOnlyEmpty)) filled++;
-        });
-        if (data.village && data.district) {
-          document.getElementById('sameAsPresent').checked = true;
-        }
-        var plotCells = fillPlotRowsFromExtracted(data.plots || [], onlyEmpty);
-        saveState();
-        return { fields: filled, plotCells: plotCells };
-      }
-
-      function saveState() {
-        try {
-          var formValues = {};
-          document.querySelectorAll('#web-tool input[type="text"], #web-tool select').forEach(function (el) {
-            if (el.id) formValues[el.id] = el.value;
-          });
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            text: document.getElementById('deedTextInput').value,
-            formValues: formValues,
-            plotRows: plotRows,
-            sameAsPresent: document.getElementById('sameAsPresent').checked
-          }));
-        } catch (e) {}
-      }
-
-      function restoreState() {
-        try {
-          var raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return;
-          var saved = JSON.parse(raw);
-          if (saved.text) {
-            document.getElementById('deedTextInput').value = saved.text;
-            extracted = extractFromText(saved.text);
-            renderQuickCopy(extracted);
-          }
-          if (saved.formValues) {
-            Object.keys(saved.formValues).forEach(function (id) {
-              var el = document.getElementById(id);
-              if (el && saved.formValues[id]) {
-                el.value = saved.formValues[id];
-                el.classList.add('filled-glow');
-              }
-            });
-          }
-          if (Array.isArray(saved.plotRows) && saved.plotRows.length) {
-            plotRows = saved.plotRows;
-          }
-          if (saved.sameAsPresent) {
-            document.getElementById('sameAsPresent').checked = true;
-          }
-        } catch (e) {}
-      }
-
-      // Tabs
-      var buttons = document.querySelectorAll('.tab-btn');
-      var panels = document.querySelectorAll('.tab-panel');
-      buttons.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var target = btn.getAttribute('data-tab');
-          buttons.forEach(function (b) {
-            var active = b === btn;
-            b.classList.toggle('active', active);
-            b.setAttribute('aria-selected', active ? 'true' : 'false');
-          });
-          panels.forEach(function (p) {
-            p.classList.toggle('active', p.id === 'panel-' + target);
-          });
-        });
-      });
-
-      // Move live table cleanly between inline Plot tab and centered Modal Popup
-      var tableWrap = document.getElementById('inlinePlotTableHost');
-      var inlineAnchorParent = tableWrap.parentElement;
-      var modalBackdrop = document.getElementById('plotModalBackdrop');
-      var modalHost = document.getElementById('modalPlotTableHost');
-
-      document.getElementById('openPlotPopupBtn').addEventListener('click', function () {
-        modalHost.appendChild(tableWrap);
-        modalBackdrop.classList.add('open');
-      });
-
-      function closePlotPopup() {
-        var summaryBar = inlineAnchorParent.querySelector('.plot-summary-bar');
-        inlineAnchorParent.insertBefore(tableWrap, summaryBar);
-        modalBackdrop.classList.remove('open');
-      }
-
-      document.getElementById('closePlotPopupBtn').addEventListener('click', closePlotPopup);
-      modalBackdrop.addEventListener('click', function (e) {
-        if (e.target === modalBackdrop) closePlotPopup();
-      });
-
-      document.getElementById('modalAutoFillBtn').addEventListener('click', function () {
-        var raw = document.getElementById('deedTextInput').value;
-        if (!raw.trim()) {
-          document.getElementById('deedTextInput').value = SAMPLE_DEED;
-          raw = SAMPLE_DEED;
-        }
-        extracted = extractFromText(raw);
-        renderQuickCopy(extracted);
-        var cells = fillPlotRowsFromExtracted(extracted.plots || [], document.getElementById('onlyEmptyToggle').checked);
-        saveState();
-        showStatus('Plot popup auto-filled ' + cells + ' cell(s) matching Khata & Khesra.');
-      });
-
-      document.getElementById('addManualPlotRowBtn').addEventListener('click', function () {
-        var khata = prompt('Khata No. (खाता सं०):', '') || '';
-        var khesra = prompt('Khesra No. (खेसरा सं०):', '') || '';
-        if (!khata.trim() && !khesra.trim()) return;
-        plotRows.push({
-          sr: plotRows.length + 1,
-          khata: khata.trim(),
-          khesra: khesra.trim(),
-          rakba: '-',
-          acre: '',
-          decimal: '',
-          north: '',
-          south: '',
-          east: '',
-          west: ''
-        });
-        renderPlotTable();
-        saveState();
-      });
-
-      document.getElementById('hideStatusBtn').addEventListener('click', hideStatus);
-
-      document.getElementById('loadSampleBtn').addEventListener('click', function () {
-        document.getElementById('deedTextInput').value = SAMPLE_DEED;
-        extracted = extractFromText(SAMPLE_DEED);
-        renderQuickCopy(extracted);
-        saveState();
-        showStatus('Sample Bihar deed + 3 Plot rows loaded! Tap "Auto-Fill 5 Tabs + Plots".');
-      });
-
-      document.getElementById('clearTextBtn').addEventListener('click', function () {
-        document.getElementById('deedTextInput').value = '';
-        extracted = {};
-        renderQuickCopy(extracted);
-        hideStatus();
-        saveState();
-      });
-
-      document.getElementById('extractBtn').addEventListener('click', function () {
-        var raw = document.getElementById('deedTextInput').value;
-        extracted = extractFromText(raw);
-        renderQuickCopy(extracted);
-        saveState();
-        var count = Object.keys(FIELD_LABELS).filter(function (k) { return !!extracted[k]; }).length;
-        var pCount = (extracted.plots || []).length;
-        showStatus((count + pCount) > 0
-          ? 'Extracted ' + count + ' deed field(s) + ' + pCount + ' plot row(s).'
-          : 'No fields matched. Try "Load Sample Deed" to see the format.');
-      });
-
-      document.getElementById('autoFillBtn').addEventListener('click', function () {
-        var raw = document.getElementById('deedTextInput').value;
-        if (!raw.trim()) {
-          document.getElementById('deedTextInput').value = SAMPLE_DEED;
-          raw = SAMPLE_DEED;
-        }
-        extracted = extractFromText(raw);
-        renderQuickCopy(extracted);
-        var res = autoFillForm(extracted);
-        showStatus('Auto-filled ' + res.fields + ' form field(s) and ' + res.plotCells + ' Plot Details cell(s) (Email & Mobile protected).');
-      });
-
-      document.getElementById('resetFormBtn').addEventListener('click', function () {
-        document.querySelectorAll('#web-tool input[type="text"], #web-tool select').forEach(function (el) {
-          el.value = '';
-          el.classList.remove('filled-glow');
-        });
-        plotRows = DEFAULT_JAMABANDI_ROWS.map(function (r) { return Object.assign({}, r); });
-        renderPlotTable();
-        document.getElementById('sameAsPresent').checked = false;
-        saveState();
-        showStatus('Form & plot table reset. Logged-in Email & Mobile kept safe.');
-      });
-
-      document.querySelectorAll('#web-tool input[type="text"], #web-tool select, #deedTextInput').forEach(function (el) {
-        el.addEventListener('change', saveState);
-      });
-
-      // Automatically wire GitHub Releases download links when hosted on GitHub Pages (supports forks)
-      var host = window.location.hostname;
-      if (host.endsWith('.github.io')) {
-        var owner = host.replace('.github.io', '');
-        var parts = window.location.pathname.split('/').filter(Boolean);
-        if (owner && parts.length > 0) {
-          var repo = parts[0];
-          var repoUrl = 'https://github.com/' + owner + '/' + repo;
-          var releaseApk = repoUrl + '/releases/latest/download/DeedFill.apk';
-          var rawApk = repoUrl + '/raw/main/.build-outputs/app-debug.apk';
-          ['navDownloadBtn', 'primaryDownloadBtn', 'boxDownloadBtn'].forEach(function (id) {
-            var el = document.getElementById(id);
-            if (el) el.setAttribute('href', releaseApk);
-          });
-          var fallback = document.getElementById('fallbackApkLink');
-          if (fallback) fallback.setAttribute('href', rawApk);
-          var releases = document.getElementById('releasesPageLink');
-          if (releases) releases.setAttribute('href', repoUrl + '/releases');
-        }
-      }
-
-      restoreState();
-      renderPlotTable();
-    })();
-  </script>
+  <script src="app.js"></script>
 </body>
 </html>
