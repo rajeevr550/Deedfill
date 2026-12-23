@@ -12,6 +12,7 @@ Android app built with Kotlin, Jetpack Compose, and Firebase that extracts data 
 - **Direct APK Download (GitHub Release — auto-updated by GitHub Actions):**
   `https://github.com/<USERNAME>/<REPO>/releases/latest/download/DeedFill.apk`
   *(After pushing to GitHub, replace `<USERNAME>/<REPO>` with your GitHub username and repository name to share a permanent one-click release link.)*
+- **Web Page (GitHub Pages):** Ready inside `docs/index.html` — enable **Settings → Pages → Source: Deploy from a branch → Branch: `main` / Folder: `/docs`** to publish your live download website at `https://<USERNAME>.github.io/<REPO>/`.
 
 ### How to Install on Android
 1. Tap the **Download DeedFill APK** button above on your phone.
