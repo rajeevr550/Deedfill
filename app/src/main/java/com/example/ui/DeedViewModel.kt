@@ -129,9 +129,13 @@ class DeedViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI deed extraction failed", e)
-                _extractionState.value = ExtractionState.Error(
-                    e.localizedMessage ?: "Could not extract details from this document."
-                )
+                val rawMessage = e.localizedMessage ?: "Could not extract details from this document."
+                val userMessage = if (rawMessage.contains("App Check", ignoreCase = true)) {
+                    "Firebase App Check token invalid hai. Latest APK install karein ya Firebase Console → App Check me debug token register karein. Abhi aap 'Enter Manually' se bhi deed save karke Auto-Fill chala sakte hain."
+                } else {
+                    rawMessage
+                }
+                _extractionState.value = ExtractionState.Error(userMessage)
             }
         }
     }

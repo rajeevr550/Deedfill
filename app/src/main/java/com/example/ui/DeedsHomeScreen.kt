@@ -160,6 +160,16 @@ fun DeedsHomeScreen(
                 },
                 title = { Text("Could Not Read Deed") },
                 text = { Text(extractionState.message) },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            onDismissExtractionError()
+                            onManualAdd()
+                        }
+                    ) {
+                        Text("Enter Manually")
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = onDismissExtractionError) {
                         Text("OK")
@@ -190,21 +200,29 @@ fun DeedsHomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp)
+                    ) {
                         Text(
                             text = "DeedFill",
                             style = MaterialTheme.typography.displayMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
                         )
                         Text(
                             text = "Registered Deed → Bihar Bhumi Auto-Fill",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     OutlinedButton(
                         onClick = onManualAdd,
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier.testTag("add_manual_deed_button")
                     ) {
                         Icon(
@@ -213,7 +231,11 @@ fun DeedsHomeScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("Manual")
+                        Text(
+                            text = "Manual",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
