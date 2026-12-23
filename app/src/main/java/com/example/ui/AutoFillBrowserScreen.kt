@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.auth.findActivity
 import com.example.data.AutoFillResult
 import com.example.data.AutoFillScriptBuilder
 import com.example.data.DeedFieldCatalog
@@ -149,8 +151,9 @@ class PersistentBrowserState(
     var zoomPercent: Int = 70
     var onPageStateChanged: (() -> Unit)? = null
 
+    // CRITICAL: Must use Activity context (not applicationContext) so <select> dropdown popups and dialogs can open!
     @SuppressLint("SetJavaScriptEnabled")
-    val webView: WebView = WebView(context.applicationContext).apply {
+    val webView: WebView = WebView(context.findActivity() ?: context).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.allowFileAccess = false
@@ -166,6 +169,7 @@ class PersistentBrowserState(
         setInitialScale(0)
         isHorizontalScrollBarEnabled = true
         isVerticalScrollBarEnabled = true
+        webChromeClient = WebChromeClient()
 
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
