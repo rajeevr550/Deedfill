@@ -1,7 +1,9 @@
 package com.example.ui
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Bitmap
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -36,10 +38,14 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,10 +61,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,14 +88,187 @@ import com.example.data.PortalTemplate
 import com.example.data.RegisteredDeed
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.EmeraldSuccessContainer
+import kotlin.math.roundToInt
 
 private const val DESKTOP_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
+// Unlocks pinch zoom in & out even on sites that lock viewport with user-scalable=no
+private const val UNLOCK_ZOOM_JS = """
+(function() {
+  try {
+    var meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'viewport';
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', 'width=device-width, initial-scale=0.65, minimum-scale=0.25, maximum-scale=5.0, user-scalable=yes');
+  } catch (e) {}
+})();
+"""
+
+/**
+ * Holds a single live WebView across tab switches, editor navigation, and app backgrounding
+ * so filled Bihar Bhumi form fields, login cookies, scroll offset, and zoom are never lost.
+ */
+class PersistentBrowserState(
+    context: Context,
+    initialUrl: String
+) {
+    var loadedRootUrl: String = ""
+    var currentUrl: String = initialUrl
+    var isLoading: Boolean = false
+    var desktopMode: Boolean = true
+    var zoomPercent: Int = 100
+    var onPageStateChanged: (() -> Unit)? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    val webView: WebView = WebView(context.applicationContext).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        settings.setSupportZoom(true)
+        settings.builtInZoomControls = true
+        settings.displayZoomControls = false
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
+        settings.textZoom = 100
+        settings.userAgentString = DESKTOP_USER_AGENT
+        setInitialScale(0)
+        isHorizontalScrollBarEnabled = true
+        isVerticalScrollBarEnabled = true
+
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val scheme = request?.url?.scheme?.lowercase() ?: return true
+                return !(scheme == "http" || scheme == "https")
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                isLoading = true
+                if (!url.isNullOrBlank() && url != "about:blank") {
+                    currentUrl = url
+                }
+                onPageStateChanged?.invoke()
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                isLoading = false
+                if (!url.isNullOrBlank() && url != "about:blank") {
+                    currentUrl = url
+                }
+                // Always allow full pinch zoom in & out on portal pages
+                view?.evaluateJavascript(UNLOCK_ZOOM_JS, null)
+                @Suppress("DEPRECATION")
+                val scale = view?.scale ?: 1f
+                if (scale > 0f) {
+                    zoomPercent = (scale * 100f).roundToInt().coerceIn(25, 500)
+                }
+                onPageStateChanged?.invoke()
+            }
+
+            override fun onScaleChanged(view: WebView?, oldScale: Float, newScale: Float) {
+                if (newScale > 0f) {
+                    zoomPercent = (newScale * 100f).roundToInt().coerceIn(25, 500)
+                    onPageStateChanged?.invoke()
+                }
+            }
+        }
+    }
+
+    fun applyDesktopMode(enabled: Boolean, reloadNow: Boolean) {
+        desktopMode = enabled
+        webView.settings.userAgentString = if (enabled) DESKTOP_USER_AGENT else null
+        webView.settings.useWideViewPort = true
+        webView.settings.loadWithOverviewMode = true
+        if (reloadNow) {
+            webView.reload()
+        }
+    }
+
+    fun loadIfNeeded(targetUrl: String, forceReload: Boolean = false) {
+        val normalizedTarget = targetUrl.trim()
+        if (normalizedTarget.isBlank()) return
+        // Do NOT reload if this exact portal root is already open (preserves filled form state!)
+        if (!forceReload && loadedRootUrl.isNotBlank() && isSamePortalTarget(loadedRootUrl, normalizedTarget)) {
+            return
+        }
+        loadedRootUrl = normalizedTarget
+        currentUrl = normalizedTarget
+        if (normalizedTarget == PortalPresets.DEMO_URL) {
+            webView.loadDataWithBaseURL(
+                PortalPresets.DEMO_URL,
+                DemoPortalHtml.content,
+                "text/html",
+                "UTF-8",
+                null
+            )
+        } else if (DeedRepository.normalizeHttpUrl(normalizedTarget) != null) {
+            webView.loadUrl(normalizedTarget)
+        }
+        onPageStateChanged?.invoke()
+    }
+
+    private fun isSamePortalTarget(existingRoot: String, nextTarget: String): Boolean {
+        if (existingRoot == nextTarget) return true
+        val existingDomain = DeedRepository.extractDomain(existingRoot)
+        val nextDomain = DeedRepository.extractDomain(nextTarget)
+        // If user is already inside Bihar Bhumi (e.g. MutationForm.aspx), never reload back to home
+        return existingDomain.isNotBlank() && existingDomain == nextDomain && existingRoot != PortalPresets.DEMO_URL && nextTarget != PortalPresets.DEMO_URL
+    }
+
+    fun zoomIn() {
+        webView.zoomIn()
+        @Suppress("DEPRECATION")
+        val s = webView.scale
+        if (s > 0f) zoomPercent = (s * 100f).roundToInt().coerceIn(25, 500)
+        onPageStateChanged?.invoke()
+    }
+
+    fun zoomOut() {
+        webView.zoomOut()
+        @Suppress("DEPRECATION")
+        val s = webView.scale
+        if (s > 0f) zoomPercent = (s * 100f).roundToInt().coerceIn(25, 500)
+        onPageStateChanged?.invoke()
+    }
+
+    fun resetZoom() {
+        webView.settings.textZoom = 100
+        webView.setInitialScale(0)
+        // Zoom smoothly out to overview width without reloading form data
+        var attempts = 0
+        while (webView.canZoomOut() && attempts < 8) {
+            webView.zoomOut()
+            attempts++
+        }
+        @Suppress("DEPRECATION")
+        val s = webView.scale
+        if (s > 0f) zoomPercent = (s * 100f).roundToInt().coerceIn(25, 500)
+        onPageStateChanged?.invoke()
+    }
+
+    fun destroy() {
+        onPageStateChanged = null
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.stopLoading()
+        webView.destroy()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun AutoFillBrowserScreen(
+    browserState: PersistentBrowserState,
     deeds: List<RegisteredDeed>,
     selectedDeed: RegisteredDeed?,
     targetUrl: String,
@@ -101,55 +281,39 @@ fun AutoFillBrowserScreen(
     onGoUploadDeed: () -> Unit
 ) {
     val context = LocalContext.current
-    var urlText by remember(targetUrl) { mutableStateOf(targetUrl) }
-    var activeLoadedUrl by remember { mutableStateOf("") }
-    var isPageLoading by remember { mutableStateOf(false) }
-    var desktopMode by remember { mutableStateOf(true) }
+    var urlText by remember { mutableStateOf(browserState.currentUrl.ifBlank { targetUrl }) }
+    var isPageLoading by remember { mutableStateOf(browserState.isLoading) }
+    var desktopMode by remember { mutableStateOf(browserState.desktopMode) }
+    var zoomPercent by remember { mutableIntStateOf(browserState.zoomPercent) }
     var onlyFillEmpty by remember { mutableStateOf(true) }
+    var isExpandedView by remember { mutableStateOf(false) }
     var showDeedMenu by remember { mutableStateOf(false) }
     var showCopySheet by remember { mutableStateOf(false) }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    val effectiveDeed = selectedDeed ?: deeds.firstOrNull()
-    val matchingTemplate = remember(targetUrl, templates) {
-        val domain = DeedRepository.extractDomain(targetUrl)
-        if (domain.isBlank()) null
-        else templates.firstOrNull {
-            val td = it.domain.lowercase().removePrefix("www.")
-            td.isNotBlank() && (domain == td || domain.endsWith(".$td"))
-        }
-    }
-
-    LaunchedEffect(targetUrl, webViewRef) {
-        val wv = webViewRef ?: return@LaunchedEffect
-        if (targetUrl != activeLoadedUrl) {
-            activeLoadedUrl = targetUrl
-            if (targetUrl == PortalPresets.DEMO_URL) {
-                wv.loadDataWithBaseURL(
-                    PortalPresets.DEMO_URL,
-                    DemoPortalHtml.content,
-                    "text/html",
-                    "UTF-8",
-                    null
-                )
-            } else if (DeedRepository.normalizeHttpUrl(targetUrl) != null) {
-                wv.loadUrl(targetUrl)
+    // Keep UI synced with live persistent WebView state
+    LaunchedEffect(browserState) {
+        browserState.onPageStateChanged = {
+            isPageLoading = browserState.isLoading
+            zoomPercent = browserState.zoomPercent
+            if (browserState.currentUrl.isNotBlank() && browserState.currentUrl != "about:blank") {
+                urlText = browserState.currentUrl
             }
         }
     }
 
-    LaunchedEffect(desktopMode, webViewRef) {
-        val wv = webViewRef ?: return@LaunchedEffect
-        wv.settings.userAgentString = if (desktopMode) DESKTOP_USER_AGENT else null
-        wv.settings.useWideViewPort = true
-        wv.settings.loadWithOverviewMode = true
+    // Load only when the target portal genuinely changes — never wipes filled form fields on resume!
+    LaunchedEffect(targetUrl) {
+        browserState.loadIfNeeded(targetUrl, forceReload = false)
+        urlText = browserState.currentUrl.ifBlank { targetUrl }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            webViewRef?.stopLoading()
-            webViewRef?.destroy()
-            webViewRef = null
+    val effectiveDeed = selectedDeed ?: deeds.firstOrNull()
+    val matchingTemplate = remember(urlText, targetUrl, templates) {
+        val domain = DeedRepository.extractDomain(urlText.ifBlank { targetUrl })
+        if (domain.isBlank()) null
+        else templates.firstOrNull {
+            val td = it.domain.lowercase().removePrefix("www.")
+            td.isNotBlank() && (domain == td || domain.endsWith(".$td"))
         }
     }
 
@@ -228,7 +392,7 @@ fun AutoFillBrowserScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Top Browser Toolbar
+        // Collapsible Browser Toolbar for maximum viewing room when filling wide forms
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 2.dp
@@ -236,150 +400,258 @@ fun AutoFillBrowserScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Active Deed selector
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .clickable {
-                                    if (deeds.isNotEmpty()) showDeedMenu = true
-                                    else onGoUploadDeed()
-                                }
-                                .testTag("select_deed_dropdown")
+                AnimatedVisibility(visible = !isExpandedView) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // Active Deed selector + Desktop mode
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Description,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = effectiveDeed?.title?.ifBlank { effectiveDeed.parsedType.label }
-                                        ?: "Upload a deed first",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Icon(
-                                    imageVector = Icons.Filled.ArrowDropDown,
-                                    contentDescription = "Choose deed",
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = showDeedMenu,
-                            onDismissRequest = { showDeedMenu = false }
-                        ) {
-                            deeds.forEach { deed ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = deed.title.ifBlank { deed.parsedType.label },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                            Box(modifier = Modifier.weight(1f)) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .clickable {
+                                            if (deeds.isNotEmpty()) showDeedMenu = true
+                                            else onGoUploadDeed()
+                                        }
+                                        .testTag("select_deed_dropdown")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Description,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                    },
-                                    onClick = {
-                                        showDeedMenu = false
-                                        onSelectDeed(deed)
+                                        Text(
+                                            text = effectiveDeed?.title?.ifBlank { effectiveDeed.parsedType.label }
+                                                ?: "Upload a deed first",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Filled.ArrowDropDown,
+                                            contentDescription = "Choose deed",
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
                                     }
-                                )
+                                }
+                                DropdownMenu(
+                                    expanded = showDeedMenu,
+                                    onDismissRequest = { showDeedMenu = false }
+                                ) {
+                                    deeds.forEach { deed ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = deed.title.ifBlank { deed.parsedType.label },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            onClick = {
+                                                showDeedMenu = false
+                                                onSelectDeed(deed)
+                                            }
+                                        )
+                                    }
+                                }
                             }
-                        }
-                    }
 
-                    FilterChip(
-                        selected = desktopMode,
-                        onClick = {
-                            desktopMode = !desktopMode
-                            webViewRef?.reload()
-                        },
-                        label = { Text("Desktop") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.DesktopWindows,
-                                contentDescription = "Toggle desktop site mode",
-                                modifier = Modifier.size(16.dp)
+                            FilterChip(
+                                selected = desktopMode,
+                                onClick = {
+                                    desktopMode = !desktopMode
+                                    browserState.applyDesktopMode(desktopMode, reloadNow = true)
+                                },
+                                label = { Text("Desktop", maxLines = 1) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.DesktopWindows,
+                                        contentDescription = "Toggle desktop site mode",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             )
                         }
-                    )
+
+                        // URL bar + in-site nav controls
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (browserState.webView.canGoBack()) {
+                                        browserState.webView.goBack()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous page in website")
+                            }
+                            OutlinedTextField(
+                                value = urlText,
+                                onValueChange = { urlText = it },
+                                placeholder = { Text("Enter website URL...") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                                keyboardActions = KeyboardActions(onGo = {
+                                    onNavigateUrl(urlText)
+                                    browserState.loadIfNeeded(urlText, forceReload = true)
+                                }),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("browser_url_input")
+                            )
+                            IconButton(onClick = {
+                                if (urlText != browserState.currentUrl) {
+                                    onNavigateUrl(urlText)
+                                    browserState.loadIfNeeded(urlText, forceReload = true)
+                                } else {
+                                    browserState.webView.reload()
+                                }
+                            }) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Load or reload page")
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (browserState.webView.canGoForward()) {
+                                        browserState.webView.goForward()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next page in website")
+                            }
+                        }
+
+                        // Portal Presets Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PortalPresets.items.forEach { preset ->
+                                val selected = targetUrl == preset.url
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        urlText = preset.url
+                                        onNavigateUrl(preset.url)
+                                        browserState.loadIfNeeded(preset.url, forceReload = false)
+                                    },
+                                    label = { Text(preset.name, maxLines = 1) }
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // URL bar + nav controls
+                // Compact Zoom + Full-Screen Strip (ALWAYS visible for fast Zoom In / Out & Reset!)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(onClick = { webViewRef?.goBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                    OutlinedTextField(
-                        value = urlText,
-                        onValueChange = { urlText = it },
-                        placeholder = { Text("Enter website URL...") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { onNavigateUrl(urlText) }),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("browser_url_input")
-                    )
-                    IconButton(onClick = {
-                        if (urlText != targetUrl) {
-                            onNavigateUrl(urlText)
-                        } else {
-                            webViewRef?.reload()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        IconButton(
+                            onClick = { browserState.zoomOut() },
+                            modifier = Modifier.testTag("browser_zoom_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ZoomOut,
+                                contentDescription = "Zoom out website"
+                            )
                         }
-                    }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Load or reload page")
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(36.dp)
+                                .clickable { browserState.resetZoom() }
+                                .testTag("browser_zoom_reset_button")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            ) {
+                                Text(
+                                    text = "${zoomPercent}% • Fit",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { browserState.zoomIn() },
+                            modifier = Modifier.testTag("browser_zoom_in_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ZoomIn,
+                                contentDescription = "Zoom in website"
+                            )
+                        }
                     }
-                    IconButton(onClick = { webViewRef?.goForward() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
-                    }
-                }
 
-                // Portal Presets Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PortalPresets.items.forEach { preset ->
-                        val selected = targetUrl == preset.url
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                urlText = preset.url
-                                onNavigateUrl(preset.url)
-                            },
-                            label = { Text(preset.name, maxLines = 1) }
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (isExpandedView) {
+                            IconButton(
+                                onClick = { browserState.webView.reload() }
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Reload page")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { isExpandedView = !isExpandedView },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(40.dp)
+                                .testTag("browser_expand_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (isExpandedView) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
+                                contentDescription = if (isExpandedView) "Show toolbar" else "Full screen website view",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (isExpandedView) "Toolbar" else "Full View",
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
             }
@@ -398,7 +670,7 @@ fun AutoFillBrowserScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -413,7 +685,7 @@ fun AutoFillBrowserScreen(
                                 text = res.error ?: if (res.filledCount > 0) {
                                     "Filled ${res.filledCount} field(s) on this tab"
                                 } else {
-                                    "No matching empty fields found on this page — use Copy Fields or save a custom mapping"
+                                    "No matching empty fields found — use Copy Fields or save a mapping"
                                 },
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (res.error == null && res.filledCount > 0) EmeraldSuccess else MaterialTheme.colorScheme.onSecondaryContainer
@@ -436,52 +708,16 @@ fun AutoFillBrowserScreen(
             }
         }
 
-        // Hardened WebView Viewport
+        // Reattached Persistent WebView Viewport (never recreated on tab switches or Back!)
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .testTag("autofill_webview"),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    settings.setSupportZoom(true)
-                    settings.builtInZoomControls = true
-                    settings.displayZoomControls = false
-                    settings.useWideViewPort = true
-                    settings.loadWithOverviewMode = true
-                    settings.userAgentString = if (desktopMode) DESKTOP_USER_AGENT else null
-
-                    // Keep Bihar Bhumi login session cookies active inside the WebView
-                    CookieManager.getInstance().setAcceptCookie(true)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView?,
-                            request: WebResourceRequest?
-                        ): Boolean {
-                            val scheme = request?.url?.scheme?.lowercase() ?: return true
-                            return !(scheme == "http" || scheme == "https")
-                        }
-
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                            isPageLoading = true
-                            if (!url.isNullOrBlank() && url != "about:blank") {
-                                urlText = url
-                            }
-                        }
-
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            isPageLoading = false
-                        }
-                    }
-                    webViewRef = this
-                }
+            factory = {
+                val wv = browserState.webView
+                (wv.parent as? ViewGroup)?.removeView(wv)
+                wv
             }
         )
 
@@ -494,40 +730,40 @@ fun AutoFillBrowserScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
                     selected = onlyFillEmpty,
                     onClick = { onlyFillEmpty = !onlyFillEmpty },
-                    label = { Text("Only Empty") }
+                    label = { Text("Only Empty", maxLines = 1) }
                 )
                 OutlinedButton(
                     onClick = { showCopySheet = true },
                     enabled = effectiveDeed != null,
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .height(48.dp)
                         .testTag("copy_fields_sheet_button")
                 ) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Copy")
+                    Text("Copy", maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = {
-                        val wv = webViewRef
                         val deed = effectiveDeed
                         if (deed == null) {
                             onGoUploadDeed()
-                        } else if (wv != null) {
+                        } else {
                             val script = AutoFillScriptBuilder.buildInjectScript(
                                 deed = deed,
                                 customMappings = matchingTemplate?.mappings.orEmpty(),
                                 onlyFillEmpty = onlyFillEmpty
                             )
-                            wv.evaluateJavascript(script) { raw ->
+                            browserState.webView.evaluateJavascript(script) { raw ->
                                 onFillResult(AutoFillScriptBuilder.parseResult(raw))
                             }
                         }
@@ -542,7 +778,8 @@ fun AutoFillBrowserScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (effectiveDeed == null) "Upload Deed" else "Auto-Fill Tab",
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

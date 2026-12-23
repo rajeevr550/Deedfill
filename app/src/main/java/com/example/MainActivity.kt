@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.findActivity
 import com.example.auth.signOut
 import com.example.data.DeedRepository
 import com.example.data.configureAppCheck
@@ -54,6 +56,7 @@ import com.example.ui.AutoFillBrowserScreen
 import com.example.ui.DeedEditorScreen
 import com.example.ui.DeedViewModel
 import com.example.ui.DeedsHomeScreen
+import com.example.ui.PersistentBrowserState
 import com.example.ui.TemplatesSettingsScreen
 import com.example.ui.UiState
 import com.example.ui.theme.DeedFillTheme
@@ -149,6 +152,25 @@ private fun DeedFillWorkspace(
     var activeTab by remember { mutableStateOf(AppTab.DEEDS) }
     var showEditor by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Keep one live WebView per signed-in session so Back / tab switches / editor never close the filled website.
+    val browserState = remember(currentUserId) {
+        PersistentBrowserState(context, targetUrl)
+    }
+    DisposableEffect(browserState) {
+        onDispose {
+            browserState.destroy()
+        }
+    }
+
+    // Intercept system Back so filled Bihar Bhumi page stays alive in memory (never exits/closes WebView)
+    BackHandler(enabled = !showEditor) {
+        when (activeTab) {
+            AppTab.AUTOFILL -> activeTab = AppTab.DEEDS
+            AppTab.TEMPLATES -> activeTab = AppTab.DEEDS
+            AppTab.DEEDS -> context.findActivity()?.moveTaskToBack(true)
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { message ->
@@ -266,6 +288,7 @@ private fun DeedFillWorkspace(
                     )
 
                     AppTab.AUTOFILL -> AutoFillBrowserScreen(
+                        browserState = browserState,
                         deeds = deedsList,
                         selectedDeed = selectedDeedForFill,
                         targetUrl = targetUrl,
