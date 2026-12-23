@@ -80,6 +80,18 @@ test("Owner can create, list, update, and delete Bihar Bhumi aligned RegisteredD
       pinCode: "813213",
       considerationAmount: "1200000",
       stampDutyAmount: "72000",
+      plotDetailsJson: JSON.stringify([
+        {
+          khataNumber: "10",
+          khesraNumber: "313",
+          transactedAreaAcre: "0",
+          transactedAreaDecimal: "12.5",
+          boundaryNorth: "Rasta",
+          boundarySouth: "Nij",
+          boundaryEast: "Ram",
+          boundaryWest: "Shyam"
+        }
+      ]),
       createdAt: created,
       updatedAt: created,
     })
@@ -94,6 +106,28 @@ test("Owner can create, list, update, and delete Bihar Bhumi aligned RegisteredD
       deedType: "SALE_DEED",
       buyerName: "Rajeev Ranjan",
       updatedAt: updated,
+    })
+  );
+
+  // Reject non-string plotDetailsJson
+  await assertFails(
+    db.doc(`users/${ALICE_UID}/deeds/deed_bad_plots`).set({
+      title: "Bad Plots Deed",
+      deedType: "SALE_DEED",
+      plotDetailsJson: [{ khesraNumber: "313" }],
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Reject oversized plotDetailsJson (> 16000 chars)
+  await assertFails(
+    db.doc(`users/${ALICE_UID}/deeds/deed_huge_plots`).set({
+      title: "Huge Plots Deed",
+      deedType: "SALE_DEED",
+      plotDetailsJson: "x".repeat(16001),
+      createdAt: created,
+      updatedAt: created,
     })
   );
 

@@ -28,8 +28,8 @@ import org.json.JSONObject
 import kotlin.math.max
 
 private const val TAG = "DeedAiExtractor"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 32_000L
+private const val FALLBACK_TIMEOUT_MS = 40_000L
 private const val MAX_PDF_BYTES = 15 * 1024 * 1024 // 15 MB safe inline limit
 private const val MAX_IMAGE_DIMENSION = 1600
 
@@ -97,6 +97,25 @@ class DeedAiExtractor {
             "witness1Name" to Schema.string(description = "First witness full name"),
             "witness2Name" to Schema.string(description = "Second witness full name"),
             "boundaries" to Schema.string(description = "Four boundaries (East, West, North, South / Chauhaddi)"),
+            "plots" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "khataNumber" to Schema.string(description = "Khata number (खाता सं०) for this plot row"),
+                        "khesraNumber" to Schema.string(description = "Khesra / Khasra / Plot number (खेसरा सं०), preserving slashes like 185/471"),
+                        "transactedAreaAcre" to Schema.string(description = "Transacted area Acre portion (एकड़) as numeric string e.g. 0 or 1"),
+                        "transactedAreaDecimal" to Schema.string(description = "Transacted area Decimal portion (डिसमील) as numeric string e.g. 9.25 or 67"),
+                        "boundaryNorth" to Schema.string(description = "North boundary (चौहद्दी उत्तर)"),
+                        "boundarySouth" to Schema.string(description = "South boundary (चौहद्दी दक्षिण)"),
+                        "boundaryEast" to Schema.string(description = "East boundary (चौहद्दी पूर्व)"),
+                        "boundaryWest" to Schema.string(description = "West boundary (चौहद्दी पश्चिम)")
+                    ),
+                    optionalProperties = listOf(
+                        "khataNumber", "khesraNumber", "transactedAreaAcre", "transactedAreaDecimal",
+                        "boundaryNorth", "boundarySouth", "boundaryEast", "boundaryWest"
+                    )
+                ),
+                description = "List of every individual plot/khesra row listed in the deed schedule for Bihar Bhumi Plot Details table"
+            ),
             "confidenceNotes" to Schema.string(description = "Short note listing any blurry/missing fields the user should double-check")
         ),
         optionalProperties = listOf(
@@ -107,7 +126,7 @@ class DeedAiExtractor {
             "propertyType", "propertyAddress", "plotOrSurveyNumber", "khataOrGataNumber",
             "areaSqFtOrSqM", "wardOrVillage", "tehsilOrTaluka", "district", "state", "pinCode",
             "considerationAmount", "marketValue", "stampDutyAmount", "registrationFeeAmount",
-            "subRegistrarOffice", "witness1Name", "witness2Name", "boundaries", "confidenceNotes"
+            "subRegistrarOffice", "witness1Name", "witness2Name", "boundaries", "plots", "confidenceNotes"
         )
     )
 
@@ -129,6 +148,11 @@ class DeedAiExtractor {
         - Format amounts as clean digits without currency symbols or commas (e.g. "4500000") so web forms accept them directly.
         - Format dates as YYYY-MM-DD when day, month, and year are unambiguous; otherwise keep the exact printed date.
         - Detect Relation (buyerRelation / sellerRelation) as "Father" (if S/O, D/O, पिता, पुत्र, पुत्री), "Husband" (if W/O, पति, पत्नी), or "" if unclear.
+        - Multi-Plot Schedule (CRITICAL for Bihar Bhumi Plot Details popup): Inspect every property schedule table/list and extract EACH plot/khesra row into the "plots" array with:
+          * khataNumber (खाता सं०) and khesraNumber (खेसरा सं०, keeping slashes like "185/471")
+          * transactedAreaAcre (एकड़) and transactedAreaDecimal (डिसमील) as plain ASCII digits (convert Devanagari ०-९ to 0-9; use "0" for Acre if only Decimal is printed; if only one area is listed in decimal/acre split cleanly without guessing)
+          * boundaryNorth (उत्तर), boundarySouth (दक्षिण), boundaryEast (पूर्व), boundaryWest (पश्चिम) — transliterate clearly into English/Latin script when safe.
+          * If the deed covers a single plot with one Chauhaddi block, still add that 1 row into "plots".
         - Do NOT guess or hallucinate missing details—leave any unreadable or absent field as an empty string "".
         - In confidenceNotes, briefly flag any blurred pages, handwritten amounts, or fields the user should verify before submitting a portal form.
     """.trimIndent()
@@ -249,9 +273,26 @@ class DeedAiExtractor {
 
         val deedType = DeedType.fromRaw(str("deedType"))
         val rawTitle = str("title")
+        val parsedPlots = buildList {
+            val plotsArr = json.optJSONArray("plots")
+            if (plotsArr != null) {
+                for (i in 0 until plotsArr.length().coerceAtMost(40)) {
+                    val obj = plotsArr.optJSONObject(i) ?: continue
+                    val row = DeedPlotRow.fromJsonObject(obj)
+                    if (row.hasAnyValue()) add(row)
+                }
+            }
+        }
+        val plotDetailsJson = DeedPlotCodec.encode(parsedPlots)
+        val seedPlot = str("plotOrSurveyNumber").ifBlank {
+            parsedPlots.mapNotNull { it.khesraNumber.takeIf(String::isNotBlank) }.distinct().joinToString(", ").take(160)
+        }
+        val seedKhata = str("khataOrGataNumber").ifBlank {
+            parsedPlots.mapNotNull { it.khataNumber.takeIf(String::isNotBlank) }.distinct().joinToString(", ").take(160)
+        }
         val fallbackTitle = listOfNotNull(
             deedType.label,
-            str("plotOrSurveyNumber").takeIf { it.isNotBlank() }?.let { "Plot $it" },
+            seedPlot.takeIf { it.isNotBlank() }?.let { "Plot $it" },
             str("buyerName").takeIf { it.isNotBlank() }
         ).joinToString(" • ").take(140)
 
@@ -278,8 +319,8 @@ class DeedAiExtractor {
             buyerPan = str("buyerPan"),
             propertyType = str("propertyType"),
             propertyAddress = str("propertyAddress"),
-            plotOrSurveyNumber = str("plotOrSurveyNumber"),
-            khataOrGataNumber = str("khataOrGataNumber"),
+            plotOrSurveyNumber = seedPlot,
+            khataOrGataNumber = seedKhata,
             areaSqFtOrSqM = str("areaSqFtOrSqM"),
             wardOrVillage = str("wardOrVillage"),
             tehsilOrTaluka = str("tehsilOrTaluka"),
@@ -294,6 +335,7 @@ class DeedAiExtractor {
             witness1Name = str("witness1Name"),
             witness2Name = str("witness2Name"),
             boundaries = str("boundaries"),
+            plotDetailsJson = plotDetailsJson,
             confidenceNotes = str("confidenceNotes"),
             sourceFileName = sourceFileName.take(240)
         )

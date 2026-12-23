@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.DeedFieldCategory
 import com.example.data.DeedFieldCatalog
+import com.example.data.DeedPlotRow
 import com.example.data.DeedType
 import com.example.data.PortalPresets
 import com.example.data.RegisteredDeed
@@ -76,6 +78,12 @@ fun DeedEditorScreen(
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var draftPlots by remember(deed.id) { mutableStateOf(deed.parsedPlotRows()) }
+
+    fun updatePlotRows(nextRows: List<DeedPlotRow>) {
+        draftPlots = nextRows
+        onDeedChange(deed.withPlotRows(nextRows))
+    }
 
     if (showDeleteConfirm) {
         AlertDialog(
@@ -328,6 +336,168 @@ fun DeedEditorScreen(
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Multi-Plot Table Editor for Bihar Bhumi Plot Details Popup
+                item(key = "MULTI_PLOT_ROWS") {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Plot Details Table (${draftPlots.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Auto-fills Bihar Bhumi Acre, Decimal & Boundaries by Khata / Khesra.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { updatePlotRows(draftPlots + DeedPlotRow()) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("add_plot_row_button")
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Add Plot", maxLines = 1)
+                                }
+                            }
+
+                            if (draftPlots.isEmpty()) {
+                                Text(
+                                    text = "No plot table rows yet. Re-scan a deed PDF/photo or tap Add Plot to enter rows manually.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                draftPlots.forEachIndexed { index, row ->
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = "Row ${index + 1}" + if (row.khesraNumber.isNotBlank()) " • Khesra ${row.khesraNumber}" else "",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        updatePlotRows(draftPlots.filterIndexed { i, _ -> i != index })
+                                                    }
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.DeleteOutline,
+                                                        contentDescription = "Remove plot row ${index + 1}",
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            fun patch(transform: (DeedPlotRow) -> DeedPlotRow) {
+                                                updatePlotRows(
+                                                    draftPlots.mapIndexed { i, item ->
+                                                        if (i == index) transform(item) else item
+                                                    }
+                                                )
+                                            }
+
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedTextField(
+                                                    value = row.khataNumber,
+                                                    onValueChange = { v -> patch { it.copy(khataNumber = v.take(60)) } },
+                                                    label = { Text("Khata") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                OutlinedTextField(
+                                                    value = row.khesraNumber,
+                                                    onValueChange = { v -> patch { it.copy(khesraNumber = v.take(80)) } },
+                                                    label = { Text("Khesra") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedTextField(
+                                                    value = row.transactedAreaAcre,
+                                                    onValueChange = { v -> patch { it.copy(transactedAreaAcre = v.take(32)) } },
+                                                    label = { Text("Acre (एकड़)") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                OutlinedTextField(
+                                                    value = row.transactedAreaDecimal,
+                                                    onValueChange = { v -> patch { it.copy(transactedAreaDecimal = v.take(32)) } },
+                                                    label = { Text("Decimal (डिसमील)") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedTextField(
+                                                    value = row.boundaryNorth,
+                                                    onValueChange = { v -> patch { it.copy(boundaryNorth = v.take(160)) } },
+                                                    label = { Text("North (उत्तर)") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                OutlinedTextField(
+                                                    value = row.boundarySouth,
+                                                    onValueChange = { v -> patch { it.copy(boundarySouth = v.take(160)) } },
+                                                    label = { Text("South (दक्षिण)") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedTextField(
+                                                    value = row.boundaryEast,
+                                                    onValueChange = { v -> patch { it.copy(boundaryEast = v.take(160)) } },
+                                                    label = { Text("East (पूर्व)") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                OutlinedTextField(
+                                                    value = row.boundaryWest,
+                                                    onValueChange = { v -> patch { it.copy(boundaryWest = v.take(160)) } },
+                                                    label = { Text("West (पश्चिम)") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -132,6 +132,107 @@ private fun buildCssZoomJs(percent: Int): String = """
     if (document.body) {
       document.body.style.transformOrigin = '0 0';
     }
+    if (window.__deedfillFixPopups) window.__deedfillFixPopups();
+  } catch (e) {}
+})();
+"""
+
+// Prevents Bihar Bhumi Plot Details popups/modals & wide tables from clipping off the left, top, or right edges
+private const val FIX_MODAL_OVERFLOW_JS = """
+(function() {
+  try {
+    if (!document.getElementById('deedfill-modal-fix')) {
+      var style = document.createElement('style');
+      style.id = 'deedfill-modal-fix';
+      style.textContent = [
+        'html, body { overflow-x: auto !important; }',
+        '.deedfill-table-scroll { display: block !important; width: 100% !important; max-width: 100% !important; overflow-x: auto !important; overflow-y: visible !important; -webkit-overflow-scrolling: touch !important; box-sizing: border-box !important; }',
+        '.deedfill-modal-clamped { left: 2% !important; right: 2% !important; width: 96% !important; max-width: 96% !important; margin-left: 0 !important; margin-right: 0 !important; transform: none !important; box-sizing: border-box !important; overflow-x: auto !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; }',
+        '.deedfill-plot-table { min-width: 940px !important; width: 100% !important; border-collapse: collapse !important; }',
+        '.deedfill-plot-table th, .deedfill-plot-table td { padding: 6px 6px !important; vertical-align: middle !important; }',
+        '.deedfill-plot-table input[type="text"], .deedfill-plot-table input[type="number"], .deedfill-plot-table input:not([type]) { min-width: 78px !important; width: 100% !important; box-sizing: border-box !important; font-size: 13px !important; }'
+      ].join('\n');
+      (document.head || document.documentElement).appendChild(style);
+    }
+
+    function fixPopups() {
+      try {
+        var tables = document.querySelectorAll('table');
+        for (var i = 0; i < tables.length; i++) {
+          var tbl = tables[i];
+          var txt = (tbl.innerText || tbl.textContent || '');
+          var isWideBiharTable = (
+            (txt.indexOf('खाता') !== -1 || txt.indexOf('खेसरा') !== -1) &&
+            (txt.indexOf('चौहद्दी') !== -1 || txt.indexOf('Transacted') !== -1 || txt.indexOf('डिसमील') !== -1 || txt.indexOf('क्रम संख्या') !== -1)
+          );
+          if (!isWideBiharTable) continue;
+
+          tbl.classList.add('deedfill-plot-table');
+
+          // Wrap wide table in a smooth horizontal scroll box if not already wrapped
+          var p = tbl.parentElement;
+          if (p && !p.classList.contains('deedfill-table-scroll')) {
+            var wrap = document.createElement('div');
+            wrap.className = 'deedfill-table-scroll';
+            p.insertBefore(wrap, tbl);
+            wrap.appendChild(tbl);
+          }
+
+          // Walk up ancestors to un-clip any modal/popup container pushed past left/top/right edges
+          var cur = tbl.parentElement;
+          var depth = 0;
+          while (cur && cur !== document.body && cur !== document.documentElement && depth < 7) {
+            var cs = window.getComputedStyle(cur);
+            if (cs.position === 'fixed' || cs.position === 'absolute') {
+              cur.classList.add('deedfill-modal-clamped');
+              var parsedTop = parseFloat(cs.top);
+              if (isNaN(parsedTop) || parsedTop < 10) {
+                cur.style.setProperty('top', '12px', 'important');
+              }
+              cur.style.setProperty('margin-top', '0', 'important');
+              cur.style.setProperty('max-height', 'calc(92vh)', 'important');
+            } else if (cs.overflow === 'hidden' || cs.overflowX === 'hidden' || cs.overflowY === 'hidden') {
+              cur.style.setProperty('overflow-x', 'auto', 'important');
+              cur.style.setProperty('overflow-y', 'auto', 'important');
+            }
+            cur = cur.parentElement;
+            depth++;
+          }
+        }
+
+        // General safety net: any large fixed/absolute modal dialog shifted off left/top edge
+        var els = document.querySelectorAll('div, section, form');
+        for (var j = 0; j < els.length; j++) {
+          var el = els[j];
+          if (el.id === 'deedfill-toast' || el.classList.contains('deedfill-modal-clamped')) continue;
+          var st = el.style;
+          if (!st || (!st.position && !st.left && !st.marginLeft)) continue;
+          var comp = window.getComputedStyle(el);
+          if ((comp.position === 'fixed' || comp.position === 'absolute') && el.offsetWidth >= 320 && el.offsetHeight >= 120) {
+            var rect = el.getBoundingClientRect();
+            if (rect.left < -4 || rect.top < -4 || (comp.marginLeft && parseFloat(comp.marginLeft) < -20)) {
+              el.classList.add('deedfill-modal-clamped');
+              el.style.setProperty('top', '12px', 'important');
+              el.style.setProperty('margin-top', '0', 'important');
+              el.style.setProperty('max-height', 'calc(92vh)', 'important');
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    window.__deedfillFixPopups = fixPopups;
+    fixPopups();
+
+    if (!window.__deedfillPopupObserver && document.body && window.MutationObserver) {
+      var timer = null;
+      var obs = new MutationObserver(function() {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(fixPopups, 90);
+      });
+      obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+      window.__deedfillPopupObserver = obs;
+    }
   } catch (e) {}
 })();
 """
@@ -199,6 +300,7 @@ class PersistentBrowserState(
                 // Apply true desktop viewport (1180px) so the full Bihar Bhumi form fits horizontally
                 val vpJs = if (desktopMode) UNLOCK_ZOOM_JS_DESKTOP else UNLOCK_ZOOM_JS_MOBILE
                 view?.evaluateJavascript(vpJs, null)
+                view?.evaluateJavascript(FIX_MODAL_OVERFLOW_JS, null)
                 view?.evaluateJavascript(buildCssZoomJs(zoomPercent), null)
                 // Fit overview width automatically for Desktop mode
                 if (desktopMode) {
@@ -370,24 +472,36 @@ fun AutoFillBrowserScreen(
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
                 val populated = remember(effectiveDeed) {
-                    DeedFieldCatalog.fields.mapNotNull { meta ->
+                    val flat = DeedFieldCatalog.fields.mapNotNull { meta ->
                         val v = effectiveDeed.fieldValue(meta.key).trim()
-                        if (v.isNotEmpty()) meta to v else null
+                        if (v.isNotEmpty()) Triple(meta.key, meta.label, v) else null
                     }
+                    val plotItems = effectiveDeed.parsedPlotRows().flatMapIndexed { idx, row ->
+                        val prefix = if (row.khesraNumber.isNotBlank()) "Plot ${row.khesraNumber}" else "Plot #${idx + 1}"
+                        listOfNotNull(
+                            row.transactedAreaAcre.takeIf { it.isNotBlank() }?.let { Triple("plot_${idx}_acre", "$prefix • Acre (एकड़)", it) },
+                            row.transactedAreaDecimal.takeIf { it.isNotBlank() }?.let { Triple("plot_${idx}_dec", "$prefix • Decimal (डिसमील)", it) },
+                            row.boundaryNorth.takeIf { it.isNotBlank() }?.let { Triple("plot_${idx}_n", "$prefix • North (उत्तर)", it) },
+                            row.boundarySouth.takeIf { it.isNotBlank() }?.let { Triple("plot_${idx}_s", "$prefix • South (दक्षिण)", it) },
+                            row.boundaryEast.takeIf { it.isNotBlank() }?.let { Triple("plot_${idx}_e", "$prefix • East (पूर्व)", it) },
+                            row.boundaryWest.takeIf { it.isNotBlank() }?.let { Triple("plot_${idx}_w", "$prefix • West (पश्चिम)", it) }
+                        )
+                    }
+                    flat + plotItems
                 }
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 28.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(populated, key = { it.first.key }) { (meta, value) ->
+                    items(populated, key = { it.first }) { (_, label, value) ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    copyToClipboard(context, meta.label, value)
+                                    copyToClipboard(context, label, value)
                                 }
                         ) {
                             Row(
@@ -397,7 +511,7 @@ fun AutoFillBrowserScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = meta.label,
+                                        text = label,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -409,7 +523,7 @@ fun AutoFillBrowserScreen(
                                 }
                                 Icon(
                                     imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = "Copy ${meta.label}",
+                                    contentDescription = "Copy $label",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -819,6 +933,7 @@ fun AutoFillBrowserScreen(
                         if (deed == null) {
                             onGoUploadDeed()
                         } else {
+                            browserState.webView.evaluateJavascript(FIX_MODAL_OVERFLOW_JS, null)
                             val script = AutoFillScriptBuilder.buildInjectScript(
                                 deed = deed,
                                 customMappings = matchingTemplate?.mappings.orEmpty(),

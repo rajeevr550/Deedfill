@@ -6,6 +6,90 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
+import org.json.JSONArray
+import org.json.JSONObject
+
+@Keep
+data class DeedPlotRow(
+    val khataNumber: String = "",
+    val khesraNumber: String = "",
+    val transactedAreaAcre: String = "",
+    val transactedAreaDecimal: String = "",
+    val boundaryNorth: String = "",
+    val boundarySouth: String = "",
+    val boundaryEast: String = "",
+    val boundaryWest: String = ""
+) {
+    fun hasAnyValue(): Boolean = listOf(
+        khataNumber, khesraNumber, transactedAreaAcre, transactedAreaDecimal,
+        boundaryNorth, boundarySouth, boundaryEast, boundaryWest
+    ).any { it.isNotBlank() }
+
+    fun toJsonObject(): JSONObject = JSONObject().apply {
+        put("khataNumber", khataNumber.trim().take(60))
+        put("khesraNumber", khesraNumber.trim().take(80))
+        put("transactedAreaAcre", transactedAreaAcre.trim().take(32))
+        put("transactedAreaDecimal", transactedAreaDecimal.trim().take(32))
+        put("boundaryNorth", boundaryNorth.trim().take(160))
+        put("boundarySouth", boundarySouth.trim().take(160))
+        put("boundaryEast", boundaryEast.trim().take(160))
+        put("boundaryWest", boundaryWest.trim().take(160))
+    }
+
+    companion object {
+        fun fromJsonObject(obj: JSONObject): DeedPlotRow = DeedPlotRow(
+            khataNumber = obj.optString("khataNumber", "").trim(),
+            khesraNumber = obj.optString("khesraNumber", "").trim(),
+            transactedAreaAcre = obj.optString("transactedAreaAcre", "").trim(),
+            transactedAreaDecimal = obj.optString("transactedAreaDecimal", "").trim(),
+            boundaryNorth = obj.optString("boundaryNorth", "").trim(),
+            boundarySouth = obj.optString("boundarySouth", "").trim(),
+            boundaryEast = obj.optString("boundaryEast", "").trim(),
+            boundaryWest = obj.optString("boundaryWest", "").trim()
+        )
+    }
+}
+
+object DeedPlotCodec {
+    private const val MAX_JSON_LENGTH = 16000
+    private const val MAX_ROWS = 40
+
+    fun parse(json: String): List<DeedPlotRow> {
+        val trimmed = json.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return try {
+            val arr = JSONArray(trimmed)
+            buildList {
+                for (i in 0 until arr.length().coerceAtMost(MAX_ROWS)) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val row = DeedPlotRow.fromJsonObject(obj)
+                    if (row.hasAnyValue()) add(row)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun toJsonArray(rows: List<DeedPlotRow>): JSONArray = JSONArray().apply {
+        rows.filter { it.hasAnyValue() }.take(MAX_ROWS).forEach { put(it.toJsonObject()) }
+    }
+
+    fun encode(rows: List<DeedPlotRow>): String {
+        val nonEmpty = rows.filter { it.hasAnyValue() }.take(MAX_ROWS)
+        if (nonEmpty.isEmpty()) return ""
+        val encoded = toJsonArray(nonEmpty).toString()
+        if (encoded.length <= MAX_JSON_LENGTH) return encoded
+        // Gracefully keep as many complete rows as fit inside Firestore's 16000-char limit
+        val trimmedArr = JSONArray()
+        for (row in nonEmpty) {
+            val candidate = JSONArray(trimmedArr.toString()).apply { put(row.toJsonObject()) }.toString()
+            if (candidate.length > MAX_JSON_LENGTH) break
+            trimmedArr.put(row.toJsonObject())
+        }
+        return if (trimmedArr.length() == 0) "" else trimmedArr.toString()
+    }
+}
 
 enum class DeedType(val label: String, val shortLabel: String) {
     SALE_DEED("Sale Deed", "Sale"),
@@ -245,6 +329,7 @@ data class RegisteredDeed(
     val witness1Name: String = "",
     val witness2Name: String = "",
     val boundaries: String = "",
+    val plotDetailsJson: String = "",
     val confidenceNotes: String = "",
     val sourceFileName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -252,6 +337,11 @@ data class RegisteredDeed(
 ) {
     val parsedType: DeedType
         get() = DeedType.fromRaw(deedType)
+
+    fun parsedPlotRows(): List<DeedPlotRow> = DeedPlotCodec.parse(plotDetailsJson)
+
+    fun withPlotRows(rows: List<DeedPlotRow>): RegisteredDeed =
+        copy(plotDetailsJson = DeedPlotCodec.encode(rows))
 
     fun fieldValue(key: String): String = when (key) {
         "deedType" -> parsedType.label
@@ -380,6 +470,7 @@ data class RegisteredDeed(
         for (meta in DeedFieldCatalog.fields) {
             putBounded(meta.key, fieldValue(meta.key), meta.maxLen)
         }
+        putBounded("plotDetailsJson", plotDetailsJson, 16000)
         putBounded("confidenceNotes", confidenceNotes, 800)
         putBounded("sourceFileName", sourceFileName, 240)
         return map

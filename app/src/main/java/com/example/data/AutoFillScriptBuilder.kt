@@ -45,11 +45,14 @@ object AutoFillScriptBuilder {
             }
         }
 
+        val plotRowsArray = DeedPlotCodec.toJsonArray(deed.parsedPlotRows())
+
         return JSONObject().apply {
             put("values", valuesObj)
             put("aliases", aliasesObj)
             put("labels", labelsObj)
             put("customMappings", mappingsObj)
+            put("plotRows", plotRowsArray)
             put("onlyFillEmpty", onlyFillEmpty)
             put("deedTypeCode", deed.parsedType.name)
         }
@@ -69,8 +72,22 @@ object AutoFillScriptBuilder {
     var aliases = payload.aliases || {};
     var labels = payload.labels || {};
     var customMappings = payload.customMappings || {};
+    var plotRows = payload.plotRows || [];
     var onlyFillEmpty = payload.onlyFillEmpty !== false;
     var deedTypeCode = payload.deedTypeCode || 'SALE_DEED';
+
+    function toAsciiDigits(s) {
+      var map = {'०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'};
+      return (s || '').toString().replace(/[०-९]/g, function(ch) { return map[ch] || ch; });
+    }
+
+    function normPlotNum(s) {
+      var t = toAsciiDigits(s).toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, '').replace(/[^0-9a-z\/\-]/g, '');
+      if (!t) return '';
+      return t.split('/').map(function(part) {
+        return part.replace(/^0+(\d)/, '$1');
+      }).join('/');
+    }
 
     function norm(s) {
       return (s || '').toString().toLowerCase().replace(/[_\-\.\*:\(\)\[\]\/]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -241,6 +258,7 @@ object AutoFillScriptBuilder {
     var matchedLabels = [];
     var filledKeys = {};
     var skippedExisting = 0;
+    var plotFilledCount = 0;
 
     function markFilled(el, key) {
       usedElements.push(el);
@@ -248,6 +266,175 @@ object AutoFillScriptBuilder {
       matchedLabels.push(labels[key] || key);
       highlight(el);
     }
+
+    // Pass 0: Multi-Plot Table Auto-Fill (Bihar Bhumi "Plot Details" popup with Khata/Khesra/Acre/Decimal/Boundaries)
+    function detectPlotTableColumns(table) {
+      var rows = table.querySelectorAll('tr');
+      var headerRowIdx = -1;
+      var colMap = { khata: -1, khesra: -1, acre: -1, decimal: -1, north: -1, south: -1, east: -1, west: -1 };
+      var isPlotTable = false;
+
+      for (var r = 0; r < Math.min(rows.length, 4); r++) {
+        var cells = rows[r].querySelectorAll('th, td');
+        if (cells.length < 6) continue;
+        var rowText = norm(rows[r].innerText || rows[r].textContent || '');
+        var hasKhataOrKhesra = rowText.indexOf('khata') !== -1 || rowText.indexOf('खाता') !== -1 ||
+                               rowText.indexOf('khesra') !== -1 || rowText.indexOf('khasra') !== -1 || rowText.indexOf('खेसरा') !== -1;
+        var hasTransactedOrBoundary = rowText.indexOf('transacted') !== -1 || rowText.indexOf('boundary') !== -1 ||
+                                      rowText.indexOf('चौहद्दी') !== -1 || rowText.indexOf('डिसमील') !== -1 || rowText.indexOf('एकड़') !== -1;
+        if (hasKhataOrKhesra && hasTransactedOrBoundary) {
+          isPlotTable = true;
+          headerRowIdx = r;
+          var visualIdx = 0;
+          for (var c = 0; c < cells.length; c++) {
+            var span = parseInt(cells[c].getAttribute('colspan') || '1', 10) || 1;
+            var ct = norm(cells[c].innerText || cells[c].textContent || '');
+            if (colMap.khata === -1 && (ct.indexOf('खाता') !== -1 || ct.indexOf('khata') !== -1)) colMap.khata = visualIdx;
+            if (colMap.khesra === -1 && (ct.indexOf('खेसरा') !== -1 || ct.indexOf('khesra') !== -1 || ct.indexOf('khasra') !== -1 || ct.indexOf('plot') !== -1)) colMap.khesra = visualIdx;
+            if (colMap.acre === -1 && (ct.indexOf('एकड़') !== -1 || ct.indexOf('acre') !== -1)) colMap.acre = visualIdx;
+            if (colMap.decimal === -1 && (ct.indexOf('डिसमील') !== -1 || ct.indexOf('decimal') !== -1 || ct.indexOf('dismil') !== -1)) colMap.decimal = visualIdx;
+            if (colMap.north === -1 && (ct.indexOf('north') !== -1 || ct.indexOf('उत्तर') !== -1)) colMap.north = visualIdx;
+            if (colMap.south === -1 && (ct.indexOf('south') !== -1 || ct.indexOf('दक्षिण') !== -1)) colMap.south = visualIdx;
+            if (colMap.east === -1 && (ct.indexOf('east') !== -1 || ct.indexOf('पूर्व') !== -1)) colMap.east = visualIdx;
+            if (colMap.west === -1 && (ct.indexOf('west') !== -1 || ct.indexOf('पश्चिम') !== -1)) colMap.west = visualIdx;
+            visualIdx += span;
+          }
+          break;
+        }
+      }
+      return isPlotTable ? { headerRowIdx: headerRowIdx, colMap: colMap } : null;
+    }
+
+    function getCellInput(row, visualTargetIdx) {
+      if (visualTargetIdx < 0) return null;
+      var cells = row.querySelectorAll('td');
+      var idx = 0;
+      for (var c = 0; c < cells.length; c++) {
+        var span = parseInt(cells[c].getAttribute('colspan') || '1', 10) || 1;
+        if (idx === visualTargetIdx || (visualTargetIdx > idx && visualTargetIdx < idx + span)) {
+          var inp = cells[c].querySelector('input, textarea');
+          if (inp && isFillable(inp)) return inp;
+          return null;
+        }
+        idx += span;
+      }
+      return null;
+    }
+
+    function getCellText(row, visualTargetIdx) {
+      if (visualTargetIdx < 0) return '';
+      var cells = row.querySelectorAll('td');
+      var idx = 0;
+      for (var c = 0; c < cells.length; c++) {
+        var span = parseInt(cells[c].getAttribute('colspan') || '1', 10) || 1;
+        if (idx === visualTargetIdx) {
+          return (cells[c].innerText || cells[c].textContent || '').trim();
+        }
+        idx += span;
+      }
+      return '';
+    }
+
+    function fillPlotTables() {
+      var usedPlotIndexes = {};
+      for (var d = 0; d < docs.length; d++) {
+        var tables = docs[d].querySelectorAll('table');
+        for (var ti = 0; ti < tables.length; ti++) {
+          var table = tables[ti];
+          var meta = detectPlotTableColumns(table);
+          if (!meta) continue;
+
+          // Collect data rows containing fillable inputs
+          var allRows = table.querySelectorAll('tr');
+          var dataRows = [];
+          for (var r = meta.headerRowIdx + 1; r < allRows.length; r++) {
+            var row = allRows[r];
+            var inputs = [];
+            var rawInputs = row.querySelectorAll('input, textarea');
+            for (var ii = 0; ii < rawInputs.length; ii++) {
+              if (isFillable(rawInputs[ii])) inputs.push(rawInputs[ii]);
+            }
+            if (inputs.length >= 4) {
+              dataRows.push({ row: row, inputs: inputs });
+              // Protect all plot table inputs so Pass 3 never dumps unrelated flat fields into them
+              for (var pi = 0; pi < inputs.length; pi++) {
+                if (usedElements.indexOf(inputs[pi]) === -1) usedElements.push(inputs[pi]);
+              }
+            }
+          }
+          if (!dataRows.length || !plotRows.length) continue;
+
+          for (var dr = 0; dr < dataRows.length; dr++) {
+            var entry = dataRows[dr];
+            var row = entry.row;
+            var rowKhata = normPlotNum(getCellText(row, meta.colMap.khata >= 0 ? meta.colMap.khata : 1));
+            var rowKhesra = normPlotNum(getCellText(row, meta.colMap.khesra >= 0 ? meta.colMap.khesra : 2));
+
+            var matchedPlotIdx = -1;
+            // Priority 1: Exact Khata + Khesra match
+            if (rowKhata && rowKhesra) {
+              for (var p = 0; p < plotRows.length; p++) {
+                if (usedPlotIndexes[p]) continue;
+                if (normPlotNum(plotRows[p].khataNumber) === rowKhata && normPlotNum(plotRows[p].khesraNumber) === rowKhesra) {
+                  matchedPlotIdx = p;
+                  break;
+                }
+              }
+            }
+            // Priority 2: Exact Khesra match
+            if (matchedPlotIdx === -1 && rowKhesra) {
+              for (var p = 0; p < plotRows.length; p++) {
+                if (usedPlotIndexes[p]) continue;
+                if (normPlotNum(plotRows[p].khesraNumber) === rowKhesra) {
+                  matchedPlotIdx = p;
+                  break;
+                }
+              }
+            }
+            // Priority 3: Single-plot deed & single data row
+            if (matchedPlotIdx === -1 && dataRows.length === 1 && plotRows.length === 1 && !usedPlotIndexes[0]) {
+              matchedPlotIdx = 0;
+            }
+            if (matchedPlotIdx === -1) continue;
+
+            var pr = plotRows[matchedPlotIdx];
+            usedPlotIndexes[matchedPlotIdx] = true;
+
+            // Resolve 6 inputs either by header column index or fallback order
+            var inps = entry.inputs;
+            var fieldSpecs = [
+              { el: getCellInput(row, meta.colMap.acre) || (inps.length >= 6 ? inps[0] : null), val: pr.transactedAreaAcre || '' },
+              { el: getCellInput(row, meta.colMap.decimal) || (inps.length >= 6 ? inps[1] : null), val: pr.transactedAreaDecimal || '' },
+              { el: getCellInput(row, meta.colMap.north) || (inps.length >= 6 ? inps[2] : null), val: pr.boundaryNorth || '' },
+              { el: getCellInput(row, meta.colMap.south) || (inps.length >= 6 ? inps[3] : null), val: pr.boundarySouth || '' },
+              { el: getCellInput(row, meta.colMap.east) || (inps.length >= 6 ? inps[4] : null), val: pr.boundaryEast || '' },
+              { el: getCellInput(row, meta.colMap.west) || (inps.length >= 6 ? inps[5] : null), val: pr.boundaryWest || '' }
+            ];
+
+            var rowFilled = 0;
+            for (var fi = 0; fi < fieldSpecs.length; fi++) {
+              var spec = fieldSpecs[fi];
+              if (!spec.el || !spec.val.toString().trim()) continue;
+              if (onlyFillEmpty && hasExistingValue(spec.el)) {
+                skippedExisting++;
+                continue;
+              }
+              if (setNativeValue(spec.el, spec.val.toString().trim(), 'plotField')) {
+                highlight(spec.el);
+                rowFilled++;
+                plotFilledCount++;
+              }
+            }
+            if (rowFilled > 0) {
+              var tag = pr.khesraNumber ? ('Plot ' + pr.khesraNumber) : ('Row ' + (dr + 1));
+              matchedLabels.push(tag + ' (' + rowFilled + ')');
+            }
+          }
+        }
+      }
+    }
+
+    try { fillPlotTables(); } catch (e) {}
 
     // Pass 1: Custom Domain Mappings (CSS selector, #id, name)
     Object.keys(customMappings).forEach(function(fieldKey) {
@@ -411,16 +598,28 @@ object AutoFillScriptBuilder {
       if (existingToast) existingToast.remove();
       var toast = document.createElement('div');
       toast.id = 'deedfill-toast';
+      var totalFilled = matchedLabels.length;
+      if (plotFilledCount > 0) {
+        // Report accurate field count including multi-plot cells filled
+        var nonPlotCount = matchedLabels.filter(function(lbl) { return lbl.indexOf('Plot ') !== 0 && lbl.indexOf('Row ') !== 0; }).length;
+        totalFilled = nonPlotCount + plotFilledCount;
+      }
       var extra = skippedExisting > 0 ? ' (' + skippedExisting + ' kept)' : '';
-      toast.textContent = 'DeedFill: ' + matchedLabels.length + ' fields filled' + extra;
+      toast.textContent = 'DeedFill: ' + totalFilled + ' field(s) filled' + extra;
       toast.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:999999;background:#0D5C54;color:#fff;padding:10px 18px;border-radius:999px;font:600 13px sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.22);pointer-events:none;';
       document.body.appendChild(toast);
       setTimeout(function() { if (toast.parentNode) toast.remove(); }, 3400);
     } catch (e) {}
 
+    var finalFilledCount = matchedLabels.length;
+    if (plotFilledCount > 0) {
+      var nonPlotLabels = matchedLabels.filter(function(lbl) { return lbl.indexOf('Plot ') !== 0 && lbl.indexOf('Row ') !== 0; }).length;
+      finalFilledCount = nonPlotLabels + plotFilledCount;
+    }
+
     return JSON.stringify({
-      filledCount: matchedLabels.length,
-      totalFields: Object.keys(values).length,
+      filledCount: finalFilledCount,
+      totalFields: Object.keys(values).length + (plotRows.length * 6),
       matchedLabels: matchedLabels
     });
   } catch (err) {
