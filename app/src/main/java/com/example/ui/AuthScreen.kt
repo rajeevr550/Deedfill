@@ -58,6 +58,7 @@ import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
 import com.example.ui.theme.CivicTealPrimary
+import kotlinx.coroutines.Job
 
 @Composable
 fun AuthScreen(
@@ -67,17 +68,25 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    val scrollState = rememberScrollState()
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = onAuthSuccess,
             onUnauthenticated = {},
             scope = scope
         )
+    }
+
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
     }
 
     Box(
@@ -97,7 +106,7 @@ fun AuthScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 24.dp, vertical = 20.dp)
                 .widthIn(max = 520.dp)
                 .align(Alignment.Center),
@@ -209,6 +218,8 @@ fun AuthScreen(
 
             Button(
                 onClick = {
+                    autoSignInJob?.cancel()
+                    autoSignInJob = null
                     errorMessage = null
                     isLoading = true
                     onGoogleSignInClicked(
@@ -225,6 +236,7 @@ fun AuthScreen(
                         scope = scope,
                         onAuthCancelled = {
                             isLoading = false
+                            errorMessage = "Sign-in cancel ho gaya ya Google account select nahi hua. Dobara tap karke account chunein. Agar popup khulte hi band ho raha hai to Play services / SHA-1 config check karein."
                         }
                     )
                 },
