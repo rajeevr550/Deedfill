@@ -1,16 +1,24 @@
 package com.example.ui
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.MimeTypeMap
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,6 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -530,6 +539,33 @@ class PersistentBrowserState(
     var desktopMode: Boolean = true
     var zoomPercent: Int = 70
     var onPageStateChanged: (() -> Unit)? = null
+    var onShowFileChooserRequest: ((Intent) -> Unit)? = null
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+
+    fun completeFileChooser(uris: Array<Uri>?) {
+        pendingFileCallback?.onReceiveValue(uris)
+        pendingFileCallback = null
+    }
+
+    private fun resolveMimeTypes(rawTypes: Array<String>?): List<String> {
+        if (rawTypes.isNullOrEmpty()) return emptyList()
+        val mimeMap = MimeTypeMap.getSingleton()
+        val resolved = linkedSetOf<String>()
+        for (raw in rawTypes) {
+            for (token in raw.split(",")) {
+                val t = token.trim().lowercase()
+                if (t.isEmpty() || t == "*/*") continue
+                if (t.contains("/")) {
+                    resolved.add(t)
+                } else {
+                    val ext = t.removePrefix(".")
+                    val mapped = mimeMap.getMimeTypeFromExtension(ext)
+                    if (!mapped.isNullOrBlank()) resolved.add(mapped)
+                }
+            }
+        }
+        return resolved.toList()
+    }
 
     // CRITICAL: Must use Activity context (not applicationContext) so <select> dropdown popups and dialogs can open!
     @SuppressLint("SetJavaScriptEnabled")
@@ -539,7 +575,8 @@ class PersistentBrowserState(
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.setSupportMultipleWindows(false)
         settings.allowFileAccess = false
-        settings.allowContentAccess = false
+        // Required so WebView can read content:// URIs picked via Android's document chooser (<input type="file">)
+        settings.allowContentAccess = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
@@ -551,7 +588,39 @@ class PersistentBrowserState(
         setInitialScale(0)
         isHorizontalScrollBarEnabled = true
         isVerticalScrollBarEnabled = true
-        webChromeClient = WebChromeClient()
+        webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                // Cancel any previous pending callback so <input type="file"> never freezes
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = filePathCallback
+
+                val allowMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                val mimeTypes = resolveMimeTypes(fileChooserParams?.acceptTypes)
+
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = if (mimeTypes.size == 1) mimeTypes[0] else "*/*"
+                    if (mimeTypes.size > 1) {
+                        putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toTypedArray())
+                    }
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
+                }
+
+                val launcher = onShowFileChooserRequest
+                if (launcher != null) {
+                    launcher(intent)
+                    return true
+                }
+
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = null
+                return false
+            }
+        }
 
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
@@ -685,6 +754,8 @@ class PersistentBrowserState(
 
     fun destroy() {
         onPageStateChanged = null
+        onShowFileChooserRequest = null
+        completeFileChooser(null)
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
         webView.destroy()
@@ -716,7 +787,26 @@ fun AutoFillBrowserScreen(
     var showDeedMenu by remember { mutableStateOf(false) }
     var showCopySheet by remember { mutableStateOf(false) }
 
-    // Keep UI synced with live persistent WebView state
+    val fileChooserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uris = if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data
+            val clipData = data?.clipData
+            when {
+                clipData != null && clipData.itemCount > 0 -> {
+                    Array(clipData.itemCount) { i -> clipData.getItemAt(i).uri }
+                }
+                data?.data != null -> arrayOf(data.data!!)
+                else -> WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+            }
+        } else {
+            null
+        }
+        browserState.completeFileChooser(uris)
+    }
+
+    // Keep UI synced with live persistent WebView state & file chooser bridge
     LaunchedEffect(browserState) {
         browserState.onPageStateChanged = {
             isPageLoading = browserState.isLoading
@@ -724,6 +814,23 @@ fun AutoFillBrowserScreen(
             if (browserState.currentUrl.isNotBlank() && browserState.currentUrl != "about:blank") {
                 urlText = browserState.currentUrl
             }
+        }
+    }
+
+    DisposableEffect(browserState) {
+        browserState.onShowFileChooserRequest = { intent ->
+            try {
+                fileChooserLauncher.launch(Intent.createChooser(intent, "Choose Document"))
+            } catch (_: ActivityNotFoundException) {
+                browserState.completeFileChooser(null)
+                Toast.makeText(context, "No file manager found to pick document", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                browserState.completeFileChooser(null)
+                Toast.makeText(context, "Could not open file picker", Toast.LENGTH_SHORT).show()
+            }
+        }
+        onDispose {
+            browserState.onShowFileChooserRequest = null
         }
     }
 
