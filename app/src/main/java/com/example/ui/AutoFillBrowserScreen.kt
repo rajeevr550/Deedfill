@@ -2,14 +2,20 @@ package com.example.ui
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Environment
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -49,12 +55,15 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.FilterCenterFocus
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
@@ -99,6 +108,7 @@ import com.example.data.DemoPortalHtml
 import com.example.data.PortalPresets
 import com.example.data.PortalTemplate
 import com.example.data.RegisteredDeed
+import com.example.data.TextFormatHelper
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.EmeraldSuccessContainer
 import org.json.JSONObject
@@ -625,6 +635,44 @@ class PersistentBrowserState(
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
 
+        // Hook window.print() so Bihar Bhumi's own Print receipt button opens Android Print / Save-as-PDF
+        addJavascriptInterface(object {
+            @JavascriptInterface
+            fun printPage() {
+                post {
+                    val act = this@apply.context.findActivity() ?: this@apply.context
+                    printCurrentPage(act)
+                }
+            }
+        }, "DeedFillPrint")
+
+        // Support receipt / acknowledgement PDF downloads directly to Downloads folder
+        setDownloadListener { downloadUrl, userAgent, contentDisposition, mimetype, _ ->
+            try {
+                if (downloadUrl.startsWith("http://") || downloadUrl.startsWith("https://")) {
+                    val fileName = URLUtil.guessFileName(downloadUrl, contentDisposition, mimetype)
+                        .ifBlank { "DeedFill_Receipt_${System.currentTimeMillis()}.pdf" }
+                    val request = DownloadManager.Request(Uri.parse(downloadUrl)).apply {
+                        setMimeType(mimetype)
+                        addRequestHeader("User-Agent", userAgent)
+                        val cookies = CookieManager.getInstance().getCookie(downloadUrl)
+                        if (!cookies.isNullOrBlank()) addRequestHeader("Cookie", cookies)
+                        setTitle(fileName)
+                        setDescription("Downloading from Bihar Bhumi via DeedFill")
+                        setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                    }
+                    val dm = this@apply.context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    dm.enqueue(request)
+                    Toast.makeText(this@apply.context, "Downloading $fileName...", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@apply.context, "Tap Print / PDF to save this receipt as PDF", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this@apply.context, "Download failed — tap Print / PDF to save", Toast.LENGTH_LONG).show()
+            }
+        }
+
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
@@ -652,6 +700,10 @@ class PersistentBrowserState(
                 view?.evaluateJavascript(vpJs, null)
                 view?.evaluateJavascript(buildCssZoomJs(zoomPercent), null)
                 view?.evaluateJavascript(PASSIVE_POPUP_AUTO_FIT_JS, null)
+                view?.evaluateJavascript(
+                    "(function(){try{if(!window.__dfPrintHooked){window.__dfPrintHooked=true;window.print=function(){if(window.DeedFillPrint&&window.DeedFillPrint.printPage){window.DeedFillPrint.printPage();}};}}catch(e){}})();",
+                    null
+                )
                 // Fit overview width automatically for Desktop mode
                 if (desktopMode) {
                     var tries = 0
@@ -752,6 +804,22 @@ class PersistentBrowserState(
         }
     }
 
+    fun printCurrentPage(hostContext: Context) {
+        try {
+            val activity = hostContext.findActivity() ?: hostContext
+            val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+            if (printManager == null) {
+                Toast.makeText(hostContext, "Print service unavailable on this device", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val jobName = "DeedFill_Receipt_${System.currentTimeMillis()}"
+            val adapter = webView.createPrintDocumentAdapter(jobName)
+            printManager.print(jobName, adapter, PrintAttributes.Builder().build())
+        } catch (e: Exception) {
+            Toast.makeText(hostContext, "Could not open Print / Save PDF dialog", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun destroy() {
         onPageStateChanged = null
         onShowFileChooserRequest = null
@@ -786,6 +854,8 @@ fun AutoFillBrowserScreen(
     var isExpandedView by remember { mutableStateOf(false) }
     var showDeedMenu by remember { mutableStateOf(false) }
     var showCopySheet by remember { mutableStateOf(false) }
+    var showPdfToolsSheet by remember { mutableStateOf(false) }
+    var verifyRows by remember { mutableStateOf<List<VerifyRow>?>(null) }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -918,6 +988,22 @@ fun AutoFillBrowserScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
+                                if (TextFormatHelper.containsDevanagari(value)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val en = TextFormatHelper.transliterateToEnglish(value)
+                                            copyToClipboard(context, "$label (EN)", en)
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .padding(end = 6.dp)
+                                            .height(34.dp)
+                                    ) {
+                                        Text("EN", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
                                 Icon(
                                     imageVector = Icons.Filled.ContentCopy,
                                     contentDescription = "Copy $label",
@@ -930,6 +1016,19 @@ fun AutoFillBrowserScreen(
                 }
             }
         }
+    }
+
+    if (showPdfToolsSheet) {
+        PdfToolsSheet(onDismiss = { showPdfToolsSheet = false })
+    }
+
+    val activeVerifyRows = verifyRows
+    if (activeVerifyRows != null && effectiveDeed != null) {
+        VerifyChecklistSheet(
+            deed = effectiveDeed,
+            rows = activeVerifyRows,
+            onDismiss = { verifyRows = null }
+        )
     }
 
     Column(
@@ -1108,6 +1207,63 @@ fun AutoFillBrowserScreen(
                                     },
                                     label = { Text(preset.name, maxLines = 1) }
                                 )
+                            }
+                        }
+
+                        // Compact Tools Row: Verify Checklist, PDF Merge/Compress, Receipt Print/Save PDF
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val deed = effectiveDeed
+                                    if (deed == null) {
+                                        onGoUploadDeed()
+                                    } else {
+                                        browserState.webView.evaluateJavascript(READ_PORTAL_SNAPSHOT_JS) { raw ->
+                                            verifyRows = buildVerifyRows(deed, raw)
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(36.dp)
+                                    .testTag("browser_verify_button")
+                            ) {
+                                Icon(Icons.Filled.Verified, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Verify", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = { showPdfToolsSheet = true },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(36.dp)
+                                    .testTag("browser_pdf_tool_button")
+                            ) {
+                                Icon(Icons.Filled.Compress, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("PDF Tool", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = { browserState.printCurrentPage(context) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(36.dp)
+                                    .testTag("browser_print_button")
+                            ) {
+                                Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Print / PDF", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                             }
                         }
                     }

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +64,7 @@ import com.example.data.DeedPlotRow
 import com.example.data.DeedType
 import com.example.data.PortalPresets
 import com.example.data.RegisteredDeed
+import com.example.data.TextFormatHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -284,6 +286,41 @@ fun DeedEditorScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val formatted = TextFormatHelper.formatDeedForPortal(deed, uppercaseNames = true)
+                                        draftPlots = formatted.parsedPlotRows()
+                                        onDeedChange(formatted)
+                                        Toast.makeText(context, "Converted Hindi → English & formatted names/addresses", Toast.LENGTH_SHORT).show()
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("format_hi_en_button")
+                                ) {
+                                    Icon(Icons.Filled.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("HI → EN & Format", maxLines = 1, softWrap = false)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val cleaned = TextFormatHelper.formatDeedForPortal(deed, uppercaseNames = false)
+                                        draftPlots = cleaned.parsedPlotRows()
+                                        onDeedChange(cleaned)
+                                        Toast.makeText(context, "Title-case formatting applied", Toast.LENGTH_SHORT).show()
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.testTag("format_title_case_button")
+                                ) {
+                                    Text("Title Case", maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
