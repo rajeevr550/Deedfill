@@ -116,6 +116,34 @@ class DeedAiExtractor {
                 ),
                 description = "List of every individual plot/khesra row listed in the deed schedule for Bihar Bhumi Plot Details table"
             ),
+            "buyers" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "name" to Schema.string(description = "Full name of this buyer / vendee / claimant"),
+                        "fatherOrSpouse" to Schema.string(description = "Father or husband/spouse name of this buyer"),
+                        "relation" to Schema.string(description = "Father, Husband, or Mother"),
+                        "pan" to Schema.string(description = "PAN number of this buyer if printed"),
+                        "mobile" to Schema.string(description = "Mobile number of this buyer if printed"),
+                        "email" to Schema.string(description = "Email of this buyer if printed"),
+                        "address" to Schema.string(description = "Complete address of this buyer")
+                    ),
+                    optionalProperties = listOf("name", "fatherOrSpouse", "relation", "pan", "mobile", "email", "address")
+                ),
+                description = "All buyers / vendees / co-purchasers listed in the deed (including 1st buyer through all joint buyers)"
+            ),
+            "sellers" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "name" to Schema.string(description = "Full name of this seller / vendor / executant"),
+                        "fatherOrSpouse" to Schema.string(description = "Father or husband/spouse name of this seller"),
+                        "relation" to Schema.string(description = "Father, Husband, or Mother"),
+                        "pan" to Schema.string(description = "PAN number of this seller if printed"),
+                        "address" to Schema.string(description = "Complete address of this seller")
+                    ),
+                    optionalProperties = listOf("name", "fatherOrSpouse", "relation", "pan", "address")
+                ),
+                description = "All sellers / vendors / co-executants listed in the deed (including 1st seller through all joint sellers)"
+            ),
             "confidenceNotes" to Schema.string(description = "Short note listing any blurry/missing fields the user should double-check")
         ),
         optionalProperties = listOf(
@@ -126,7 +154,7 @@ class DeedAiExtractor {
             "propertyType", "propertyAddress", "plotOrSurveyNumber", "khataOrGataNumber",
             "areaSqFtOrSqM", "wardOrVillage", "tehsilOrTaluka", "district", "state", "pinCode",
             "considerationAmount", "marketValue", "stampDutyAmount", "registrationFeeAmount",
-            "subRegistrarOffice", "witness1Name", "witness2Name", "boundaries", "plots", "confidenceNotes"
+            "subRegistrarOffice", "witness1Name", "witness2Name", "boundaries", "plots", "buyers", "sellers", "confidenceNotes"
         )
     )
 
@@ -153,6 +181,7 @@ class DeedAiExtractor {
           * transactedAreaAcre (एकड़) and transactedAreaDecimal (डिसमील) as plain ASCII digits (convert Devanagari ०-९ to 0-9; use "0" for Acre if only Decimal is printed; if only one area is listed in decimal/acre split cleanly without guessing)
           * boundaryNorth (उत्तर), boundarySouth (दक्षिण), boundaryEast (पूर्व), boundaryWest (पश्चिम) — transliterate clearly into English/Latin script when safe.
           * If the deed covers a single plot with one Chauhaddi block, still add that 1 row into "plots".
+        - Multi-Party / Joint Deed (CRITICAL): If the deed lists multiple buyers (क्रेता / द्वितीय पक्ष) or multiple sellers (विक्रेता / प्रथम पक्ष), extract EVERY single buyer into "buyers" and EVERY single seller into "sellers" with their individual name, fatherOrSpouse, relation, pan, mobile, email (buyers only), and address. Even for a single buyer or seller, still include that 1 entry in "buyers" / "sellers", and copy the 1st buyer/seller into the flat buyer*/seller* fields too.
         - Do NOT guess or hallucinate missing details—leave any unreadable or absent field as an empty string "".
         - In confidenceNotes, briefly flag any blurred pages, handwritten amounts, or fields the user should verify before submitting a portal form.
     """.trimIndent()
@@ -284,6 +313,50 @@ class DeedAiExtractor {
             }
         }
         val plotDetailsJson = DeedPlotCodec.encode(parsedPlots)
+        val parsedBuyers = buildList {
+            val arr = json.optJSONArray("buyers")
+            if (arr != null) {
+                for (i in 0 until arr.length().coerceAtMost(10)) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val p = DeedParty.fromJsonObject(obj, defaultRole = "BUYER").copy(role = "BUYER")
+                    if (p.hasAnyValue()) add(p)
+                }
+            }
+        }
+        val parsedSellers = buildList {
+            val arr = json.optJSONArray("sellers")
+            if (arr != null) {
+                for (i in 0 until arr.length().coerceAtMost(10)) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val p = DeedParty.fromJsonObject(obj, defaultRole = "SELLER").copy(role = "SELLER")
+                    if (p.hasAnyValue()) add(p)
+                }
+            }
+        }
+        val seedSellerName = str("sellerName").ifBlank { parsedSellers.firstOrNull()?.name.orEmpty() }
+        val seedSellerFather = str("sellerFatherOrSpouse").ifBlank { parsedSellers.firstOrNull()?.fatherOrSpouse.orEmpty() }
+        val seedSellerRel = str("sellerRelation").ifBlank { parsedSellers.firstOrNull()?.relation.orEmpty() }
+        val seedSellerAddr = str("sellerAddress").ifBlank { parsedSellers.firstOrNull()?.address.orEmpty() }
+        val seedSellerPan = str("sellerPan").ifBlank { parsedSellers.firstOrNull()?.pan.orEmpty() }
+
+        val seedBuyerName = str("buyerName").ifBlank { parsedBuyers.firstOrNull()?.name.orEmpty() }
+        val seedBuyerFather = str("buyerFatherOrSpouse").ifBlank { parsedBuyers.firstOrNull()?.fatherOrSpouse.orEmpty() }
+        val seedBuyerRel = str("buyerRelation").ifBlank { parsedBuyers.firstOrNull()?.relation.orEmpty() }
+        val seedBuyerMobile = str("buyerMobile").ifBlank { parsedBuyers.firstOrNull()?.mobile.orEmpty() }
+        val seedBuyerEmail = str("buyerEmail").ifBlank { parsedBuyers.firstOrNull()?.email.orEmpty() }
+        val seedBuyerAddr = str("buyerAddress").ifBlank { parsedBuyers.firstOrNull()?.address.orEmpty() }
+        val seedBuyerPan = str("buyerPan").ifBlank { parsedBuyers.firstOrNull()?.pan.orEmpty() }
+
+        val finalBuyers = parsedBuyers.ifEmpty {
+            val legacy = DeedParty("BUYER", seedBuyerName, seedBuyerFather, seedBuyerRel, seedBuyerPan, seedBuyerMobile, seedBuyerEmail, seedBuyerAddr)
+            if (legacy.hasAnyValue()) listOf(legacy) else emptyList()
+        }
+        val finalSellers = parsedSellers.ifEmpty {
+            val legacy = DeedParty("SELLER", seedSellerName, seedSellerFather, seedSellerRel, seedSellerPan, "", "", seedSellerAddr)
+            if (legacy.hasAnyValue()) listOf(legacy) else emptyList()
+        }
+        val partiesJson = DeedPartyCodec.encode(finalBuyers + finalSellers)
+
         val seedPlot = str("plotOrSurveyNumber").ifBlank {
             parsedPlots.mapNotNull { it.khesraNumber.takeIf(String::isNotBlank) }.distinct().joinToString(", ").take(160)
         }
@@ -293,7 +366,7 @@ class DeedAiExtractor {
         val fallbackTitle = listOfNotNull(
             deedType.label,
             seedPlot.takeIf { it.isNotBlank() }?.let { "Plot $it" },
-            str("buyerName").takeIf { it.isNotBlank() }
+            seedBuyerName.takeIf { it.isNotBlank() }
         ).joinToString(" • ").take(140)
 
         return RegisteredDeed(
@@ -305,18 +378,18 @@ class DeedAiExtractor {
             bookNumber = str("bookNumber"),
             volumeNumber = str("volumeNumber"),
             pageNumber = str("pageNumber"),
-            sellerName = str("sellerName"),
-            sellerFatherOrSpouse = str("sellerFatherOrSpouse"),
-            sellerRelation = str("sellerRelation"),
-            sellerAddress = str("sellerAddress"),
-            sellerPan = str("sellerPan"),
-            buyerName = str("buyerName"),
-            buyerFatherOrSpouse = str("buyerFatherOrSpouse"),
-            buyerRelation = str("buyerRelation"),
-            buyerMobile = str("buyerMobile"),
-            buyerEmail = str("buyerEmail"),
-            buyerAddress = str("buyerAddress"),
-            buyerPan = str("buyerPan"),
+            sellerName = seedSellerName,
+            sellerFatherOrSpouse = seedSellerFather,
+            sellerRelation = seedSellerRel,
+            sellerAddress = seedSellerAddr,
+            sellerPan = seedSellerPan,
+            buyerName = seedBuyerName,
+            buyerFatherOrSpouse = seedBuyerFather,
+            buyerRelation = seedBuyerRel,
+            buyerMobile = seedBuyerMobile,
+            buyerEmail = seedBuyerEmail,
+            buyerAddress = seedBuyerAddr,
+            buyerPan = seedBuyerPan,
             propertyType = str("propertyType"),
             propertyAddress = str("propertyAddress"),
             plotOrSurveyNumber = seedPlot,
@@ -336,6 +409,7 @@ class DeedAiExtractor {
             witness2Name = str("witness2Name"),
             boundaries = str("boundaries"),
             plotDetailsJson = plotDetailsJson,
+            partiesJson = partiesJson,
             confidenceNotes = str("confidenceNotes"),
             sourceFileName = sourceFileName.take(240)
         )

@@ -251,6 +251,25 @@ object TextFormatHelper {
                 boundaryWest = transliterateToEnglish(r.boundaryWest)
             )
         }
+        val cleanedBuyers = deed.parsedBuyers().map { p ->
+            p.copy(
+                name = cleanName(p.name),
+                fatherOrSpouse = cleanName(p.fatherOrSpouse),
+                relation = normalizeRelation(p.relation),
+                pan = normalizeDigits(p.pan).trim().uppercase(Locale.ROOT),
+                mobile = normalizeDigits(p.mobile).trim(),
+                address = formatAddress(p.address, uppercase = uppercaseNames)
+            )
+        }
+        val cleanedSellers = deed.parsedSellers().map { p ->
+            p.copy(
+                name = cleanName(p.name),
+                fatherOrSpouse = cleanName(p.fatherOrSpouse),
+                relation = normalizeRelation(p.relation),
+                pan = normalizeDigits(p.pan).trim().uppercase(Locale.ROOT),
+                address = formatAddress(p.address, uppercase = uppercaseNames)
+            )
+        }
         return deed.copy(
             buyerName = cleanName(deed.buyerName),
             buyerFatherOrSpouse = cleanName(deed.buyerFatherOrSpouse),
@@ -269,5 +288,10 @@ object TextFormatHelper {
             plotOrSurveyNumber = normalizeDigits(deed.plotOrSurveyNumber).trim(),
             khataOrGataNumber = normalizeDigits(deed.khataOrGataNumber).trim()
         ).withPlotRows(cleanedPlots)
+            .let { updated ->
+                if (cleanedBuyers.isNotEmpty() || cleanedSellers.isNotEmpty()) {
+                    updated.withParties(cleanedBuyers, cleanedSellers)
+                } else updated
+            }
     }
 }

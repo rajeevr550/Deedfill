@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.Description
@@ -90,9 +91,18 @@ fun DeedsHomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedTypeFilter by remember { mutableStateOf<DeedType?>(null) }
     var showPdfTools by remember { mutableStateOf(false) }
+    var showScanner by remember { mutableStateOf(false) }
 
     if (showPdfTools) {
         PdfToolsSheet(onDismiss = { showPdfTools = false })
+    }
+    if (showScanner) {
+        DocumentScannerSheet(
+            onScanWithAi = { uris ->
+                onUploadPdfOrImage(DeedExtractionInput.Images(uris))
+            },
+            onDismiss = { showScanner = false }
+        )
     }
 
     val pdfPicker = rememberLauncherForActivityResult(
@@ -320,13 +330,35 @@ fun DeedsHomeScreen(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Button(
+                                    onClick = { showScanner = true },
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.onPrimary,
+                                        contentColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("open_camera_scanner_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CameraAlt,
+                                        contentDescription = "Open camera document scanner",
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Scan", maxLines = 1, softWrap = false)
+                                }
                                 Button(
                                     onClick = {
                                         pdfPicker.launch(arrayOf("application/pdf", "image/*"))
                                     },
                                     shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -339,10 +371,10 @@ fun DeedsHomeScreen(
                                     Icon(
                                         imageVector = Icons.Filled.PictureAsPdf,
                                         contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(17.dp)
                                     )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("PDF / File", maxLines = 1)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("PDF", maxLines = 1, softWrap = false)
                                 }
                                 Button(
                                     onClick = {
@@ -351,9 +383,10 @@ fun DeedsHomeScreen(
                                         )
                                     },
                                     shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.onPrimary,
-                                        contentColor = MaterialTheme.colorScheme.primary
+                                        containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f),
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -363,10 +396,10 @@ fun DeedsHomeScreen(
                                     Icon(
                                         imageVector = Icons.Filled.PhotoLibrary,
                                         contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(17.dp)
                                     )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Photos", maxLines = 1)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Photos", maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -465,7 +498,8 @@ fun DeedsHomeScreen(
                             deed.registrationNumber.lowercase().contains(q) ||
                             deed.plotOrSurveyNumber.lowercase().contains(q) ||
                             deed.khataOrGataNumber.lowercase().contains(q) ||
-                            deed.wardOrVillage.lowercase().contains(q)
+                            deed.wardOrVillage.lowercase().contains(q) ||
+                            deed.partiesJson.lowercase().contains(q)
                         typeOk && searchOk
                     }
 
@@ -564,12 +598,16 @@ private fun DeedSummaryCard(
             }
 
             if (deed.buyerName.isNotBlank() || deed.sellerName.isNotBlank()) {
+                val extraSellers = (deed.parsedSellers().size - 1).coerceAtLeast(0)
+                val extraBuyers = (deed.parsedBuyers().size - 1).coerceAtLeast(0)
+                val sellerDisplay = deed.sellerName.ifBlank { "Seller" } + if (extraSellers > 0) " +$extraSellers" else ""
+                val buyerDisplay = deed.buyerName.ifBlank { "Buyer" } + if (extraBuyers > 0) " +$extraBuyers" else ""
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = deed.sellerName.ifBlank { "Seller" },
+                        text = sellerDisplay,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -583,7 +621,7 @@ private fun DeedSummaryCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = deed.buyerName.ifBlank { "Buyer" },
+                        text = buyerDisplay,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,

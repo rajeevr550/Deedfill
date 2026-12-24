@@ -64,6 +64,7 @@ import com.example.data.DeedPlotRow
 import com.example.data.DeedType
 import com.example.data.PortalPresets
 import com.example.data.RegisteredDeed
+import com.example.data.DeedParty
 import com.example.data.TextFormatHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,10 +82,22 @@ fun DeedEditorScreen(
     val context = LocalContext.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var draftPlots by remember(deed.id) { mutableStateOf(deed.parsedPlotRows()) }
+    var draftBuyers by remember(deed.id) {
+        mutableStateOf(deed.parsedBuyers().ifEmpty { listOf(DeedParty(role = "BUYER")) })
+    }
+    var draftSellers by remember(deed.id) {
+        mutableStateOf(deed.parsedSellers().ifEmpty { listOf(DeedParty(role = "SELLER")) })
+    }
 
     fun updatePlotRows(nextRows: List<DeedPlotRow>) {
         draftPlots = nextRows
         onDeedChange(deed.withPlotRows(nextRows))
+    }
+
+    fun updateParties(nextBuyers: List<DeedParty>, nextSellers: List<DeedParty>) {
+        draftBuyers = nextBuyers
+        draftSellers = nextSellers
+        onDeedChange(deed.withParties(nextBuyers, nextSellers))
     }
 
     if (showDeleteConfirm) {
@@ -295,6 +308,8 @@ fun DeedEditorScreen(
                                     onClick = {
                                         val formatted = TextFormatHelper.formatDeedForPortal(deed, uppercaseNames = true)
                                         draftPlots = formatted.parsedPlotRows()
+                                        draftBuyers = formatted.parsedBuyers().ifEmpty { listOf(DeedParty(role = "BUYER")) }
+                                        draftSellers = formatted.parsedSellers().ifEmpty { listOf(DeedParty(role = "SELLER")) }
                                         onDeedChange(formatted)
                                         Toast.makeText(context, "Converted Hindi → English & formatted names/addresses", Toast.LENGTH_SHORT).show()
                                     },
@@ -312,6 +327,8 @@ fun DeedEditorScreen(
                                     onClick = {
                                         val cleaned = TextFormatHelper.formatDeedForPortal(deed, uppercaseNames = false)
                                         draftPlots = cleaned.parsedPlotRows()
+                                        draftBuyers = cleaned.parsedBuyers().ifEmpty { listOf(DeedParty(role = "BUYER")) }
+                                        draftSellers = cleaned.parsedSellers().ifEmpty { listOf(DeedParty(role = "SELLER")) }
                                         onDeedChange(cleaned)
                                         Toast.makeText(context, "Title-case formatting applied", Toast.LENGTH_SHORT).show()
                                     },
@@ -326,53 +343,82 @@ fun DeedEditorScreen(
                     }
                 }
 
-                // Grouped fields
+                // Grouped fields (Joint Buyers & Sellers use unified multi-party cards)
                 DeedFieldCategory.entries.forEach { category ->
-                    val fields = DeedFieldCatalog.fields.filter { it.category == category }
-                    item(key = category.name) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 1.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    if (category == DeedFieldCategory.PARTIES) {
+                        item(key = "JOINT_SELLERS") {
+                            JointPartiesEditorCard(
+                                title = "Sellers / Vendors (${draftSellers.size})",
+                                subtitle = "Seller 1 fills the main form; co-sellers appear in Quick-Copy.",
+                                addButtonLabel = "Add Seller",
+                                addButtonTestTag = "add_seller_button",
+                                roleLabel = "Seller",
+                                includeContactFields = false,
+                                parties = draftSellers,
+                                onPartiesChange = { next -> updateParties(draftBuyers, next) },
+                                onCopy = { label, value -> copyToClipboard(context, label, value) }
+                            )
+                        }
+                        item(key = "JOINT_BUYERS") {
+                            JointPartiesEditorCard(
+                                title = "Buyers / Vendees (${draftBuyers.size})",
+                                subtitle = "Buyer 1 fills the main form; co-buyers appear in Quick-Copy.",
+                                addButtonLabel = "Add Buyer",
+                                addButtonTestTag = "add_buyer_button",
+                                roleLabel = "Buyer",
+                                includeContactFields = true,
+                                parties = draftBuyers,
+                                onPartiesChange = { next -> updateParties(next, draftSellers) },
+                                onCopy = { label, value -> copyToClipboard(context, label, value) }
+                            )
+                        }
+                    } else {
+                        val fields = DeedFieldCatalog.fields.filter { it.category == category }
+                        item(key = category.name) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 1.dp,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = category.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                fields.forEach { meta ->
-                                    val value = deed.fieldValue(meta.key)
-                                    OutlinedTextField(
-                                        value = value,
-                                        onValueChange = { next ->
-                                            onDeedChange(deed.withFieldValue(meta.key, next.take(meta.maxLen)))
-                                        },
-                                        label = { Text(meta.label) },
-                                        singleLine = !meta.isMultiline,
-                                        minLines = if (meta.isMultiline) 2 else 1,
-                                        maxLines = if (meta.isMultiline) 4 else 1,
-                                        trailingIcon = {
-                                            if (value.isNotBlank()) {
-                                                IconButton(
-                                                    onClick = {
-                                                        copyToClipboard(context, meta.label, value)
-                                                    }
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.ContentCopy,
-                                                        contentDescription = "Copy ${meta.label}",
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = category.label,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
+                                    fields.forEach { meta ->
+                                        val value = deed.fieldValue(meta.key)
+                                        OutlinedTextField(
+                                            value = value,
+                                            onValueChange = { next ->
+                                                onDeedChange(deed.withFieldValue(meta.key, next.take(meta.maxLen)))
+                                            },
+                                            label = { Text(meta.label) },
+                                            singleLine = !meta.isMultiline,
+                                            minLines = if (meta.isMultiline) 2 else 1,
+                                            maxLines = if (meta.isMultiline) 4 else 1,
+                                            trailingIcon = {
+                                                if (value.isNotBlank()) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            copyToClipboard(context, meta.label, value)
+                                                        }
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.ContentCopy,
+                                                            contentDescription = "Copy ${meta.label}",
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -542,6 +588,188 @@ fun DeedEditorScreen(
                 }
 
                 item { Spacer(Modifier.height(8.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JointPartiesEditorCard(
+    title: String,
+    subtitle: String,
+    addButtonLabel: String,
+    addButtonTestTag: String,
+    roleLabel: String,
+    includeContactFields: Boolean,
+    parties: List<DeedParty>,
+    onPartiesChange: (List<DeedParty>) -> Unit,
+    onCopy: (String, String) -> Unit
+) {
+    val roleKey = if (roleLabel.equals("Seller", ignoreCase = true)) "SELLER" else "BUYER"
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (parties.size < 10) {
+                            onPartiesChange(parties + DeedParty(role = roleKey))
+                        }
+                    },
+                    enabled = parties.size < 10,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag(addButtonTestTag)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(addButtonLabel, maxLines = 1, softWrap = false)
+                }
+            }
+
+            parties.forEachIndexed { index, party ->
+                fun patch(transform: (DeedParty) -> DeedParty) {
+                    onPartiesChange(
+                        parties.mapIndexed { i, item ->
+                            if (i == index) transform(item).copy(role = roleKey) else item
+                        }
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "$roleLabel ${index + 1}" +
+                                    if (index == 0) " (Primary)" else "" +
+                                    if (party.name.isNotBlank()) " • ${party.name.take(24)}" else "",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (parties.size > 1) {
+                                IconButton(
+                                    onClick = {
+                                        onPartiesChange(parties.filterIndexed { i, _ -> i != index })
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = "Remove $roleLabel ${index + 1}",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = party.name,
+                            onValueChange = { v -> patch { it.copy(name = v.take(200)) } },
+                            label = { Text("$roleLabel Name") },
+                            singleLine = true,
+                            trailingIcon = {
+                                if (party.name.isNotBlank()) {
+                                    IconButton(onClick = { onCopy("$roleLabel ${index + 1} Name", party.name) }) {
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy $roleLabel ${index + 1} Name", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = party.fatherOrSpouse,
+                                onValueChange = { v -> patch { it.copy(fatherOrSpouse = v.take(200)) } },
+                                label = { Text("Father / Spouse") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1.4f)
+                            )
+                            OutlinedTextField(
+                                value = party.relation,
+                                onValueChange = { v -> patch { it.copy(relation = v.take(40)) } },
+                                label = { Text("Relation") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = party.pan,
+                                onValueChange = { v -> patch { it.copy(pan = v.take(40).uppercase()) } },
+                                label = { Text("PAN") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (includeContactFields) {
+                                OutlinedTextField(
+                                    value = party.mobile,
+                                    onValueChange = { v -> patch { it.copy(mobile = v.take(20)) } },
+                                    label = { Text("Mobile") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        if (includeContactFields && index == 0) {
+                            OutlinedTextField(
+                                value = party.email,
+                                onValueChange = { v -> patch { it.copy(email = v.take(120)) } },
+                                label = { Text("Email (Primary Applicant)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        OutlinedTextField(
+                            value = party.address,
+                            onValueChange = { v -> patch { it.copy(address = v.take(600)) } },
+                            label = { Text("$roleLabel Address") },
+                            minLines = 2,
+                            maxLines = 4,
+                            trailingIcon = {
+                                if (party.address.isNotBlank()) {
+                                    IconButton(onClick = { onCopy("$roleLabel ${index + 1} Address", party.address) }) {
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy $roleLabel ${index + 1} Address", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
         }
     }

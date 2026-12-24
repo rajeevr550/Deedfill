@@ -91,6 +91,86 @@ object DeedPlotCodec {
     }
 }
 
+@Keep
+data class DeedParty(
+    val role: String = "BUYER",
+    val name: String = "",
+    val fatherOrSpouse: String = "",
+    val relation: String = "",
+    val pan: String = "",
+    val mobile: String = "",
+    val email: String = "",
+    val address: String = ""
+) {
+    fun normalizedRole(): String =
+        if (role.trim().uppercase() == "SELLER") "SELLER" else "BUYER"
+
+    fun hasAnyValue(): Boolean = listOf(
+        name, fatherOrSpouse, relation, pan, mobile, email, address
+    ).any { it.isNotBlank() }
+
+    fun toJsonObject(): JSONObject = JSONObject().apply {
+        put("role", normalizedRole())
+        put("name", name.trim().take(200))
+        put("fatherOrSpouse", fatherOrSpouse.trim().take(200))
+        put("relation", relation.trim().take(40))
+        put("pan", pan.trim().take(40))
+        put("mobile", mobile.trim().take(20))
+        put("email", email.trim().take(120))
+        put("address", address.trim().take(600))
+    }
+
+    companion object {
+        fun fromJsonObject(obj: JSONObject, defaultRole: String = "BUYER"): DeedParty = DeedParty(
+            role = obj.optString("role", defaultRole).trim().uppercase()
+                .let { if (it == "SELLER") "SELLER" else "BUYER" },
+            name = obj.optString("name", "").trim(),
+            fatherOrSpouse = obj.optString("fatherOrSpouse", "").trim(),
+            relation = obj.optString("relation", "").trim(),
+            pan = obj.optString("pan", "").trim(),
+            mobile = obj.optString("mobile", "").trim(),
+            email = obj.optString("email", "").trim(),
+            address = obj.optString("address", "").trim()
+        )
+    }
+}
+
+object DeedPartyCodec {
+    private const val MAX_JSON_LENGTH = 16000
+    private const val MAX_PARTIES = 20
+
+    fun parse(json: String): List<DeedParty> {
+        val trimmed = json.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return try {
+            val arr = JSONArray(trimmed)
+            buildList {
+                for (i in 0 until arr.length().coerceAtMost(MAX_PARTIES)) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val party = DeedParty.fromJsonObject(obj)
+                    if (party.hasAnyValue()) add(party)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun encode(parties: List<DeedParty>): String {
+        val nonEmpty = parties.filter { it.hasAnyValue() }.take(MAX_PARTIES)
+        if (nonEmpty.isEmpty()) return ""
+        val encoded = JSONArray().apply { nonEmpty.forEach { put(it.toJsonObject()) } }.toString()
+        if (encoded.length <= MAX_JSON_LENGTH) return encoded
+        val trimmedArr = JSONArray()
+        for (party in nonEmpty) {
+            val candidate = JSONArray(trimmedArr.toString()).apply { put(party.toJsonObject()) }.toString()
+            if (candidate.length > MAX_JSON_LENGTH) break
+            trimmedArr.put(party.toJsonObject())
+        }
+        return if (trimmedArr.length() == 0) "" else trimmedArr.toString()
+    }
+}
+
 enum class DeedType(val label: String, val shortLabel: String) {
     SALE_DEED("Sale Deed", "Sale"),
     GIFT_DEED("Gift Deed", "Gift"),
@@ -330,6 +410,7 @@ data class RegisteredDeed(
     val witness2Name: String = "",
     val boundaries: String = "",
     val plotDetailsJson: String = "",
+    val partiesJson: String = "",
     val confidenceNotes: String = "",
     val sourceFileName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -342,6 +423,58 @@ data class RegisteredDeed(
 
     fun withPlotRows(rows: List<DeedPlotRow>): RegisteredDeed =
         copy(plotDetailsJson = DeedPlotCodec.encode(rows))
+
+    fun parsedBuyers(): List<DeedParty> {
+        val stored = DeedPartyCodec.parse(partiesJson).filter { it.normalizedRole() == "BUYER" }
+        if (stored.isNotEmpty()) return stored
+        val legacy = DeedParty(
+            role = "BUYER",
+            name = buyerName,
+            fatherOrSpouse = buyerFatherOrSpouse,
+            relation = buyerRelation,
+            pan = buyerPan,
+            mobile = buyerMobile,
+            email = buyerEmail,
+            address = buyerAddress
+        )
+        return if (legacy.hasAnyValue()) listOf(legacy) else emptyList()
+    }
+
+    fun parsedSellers(): List<DeedParty> {
+        val stored = DeedPartyCodec.parse(partiesJson).filter { it.normalizedRole() == "SELLER" }
+        if (stored.isNotEmpty()) return stored
+        val legacy = DeedParty(
+            role = "SELLER",
+            name = sellerName,
+            fatherOrSpouse = sellerFatherOrSpouse,
+            relation = sellerRelation,
+            pan = sellerPan,
+            address = sellerAddress
+        )
+        return if (legacy.hasAnyValue()) listOf(legacy) else emptyList()
+    }
+
+    fun withParties(buyers: List<DeedParty>, sellers: List<DeedParty>): RegisteredDeed {
+        val cleanBuyers = buyers.map { it.copy(role = "BUYER") }
+        val cleanSellers = sellers.map { it.copy(role = "SELLER") }
+        val firstBuyer = cleanBuyers.firstOrNull { it.hasAnyValue() }
+        val firstSeller = cleanSellers.firstOrNull { it.hasAnyValue() }
+        return copy(
+            buyerName = firstBuyer?.name ?: "",
+            buyerFatherOrSpouse = firstBuyer?.fatherOrSpouse ?: "",
+            buyerRelation = firstBuyer?.relation ?: "",
+            buyerPan = firstBuyer?.pan ?: "",
+            buyerMobile = firstBuyer?.mobile ?: "",
+            buyerEmail = firstBuyer?.email ?: "",
+            buyerAddress = firstBuyer?.address ?: "",
+            sellerName = firstSeller?.name ?: "",
+            sellerFatherOrSpouse = firstSeller?.fatherOrSpouse ?: "",
+            sellerRelation = firstSeller?.relation ?: "",
+            sellerPan = firstSeller?.pan ?: "",
+            sellerAddress = firstSeller?.address ?: "",
+            partiesJson = DeedPartyCodec.encode(cleanBuyers + cleanSellers)
+        )
+    }
 
     fun fieldValue(key: String): String = when (key) {
         "deedType" -> parsedType.label
@@ -471,6 +604,7 @@ data class RegisteredDeed(
             putBounded(meta.key, fieldValue(meta.key), meta.maxLen)
         }
         putBounded("plotDetailsJson", plotDetailsJson, 16000)
+        putBounded("partiesJson", partiesJson, 16000)
         putBounded("confidenceNotes", confidenceNotes, 800)
         putBounded("sourceFileName", sourceFileName, 240)
         return map

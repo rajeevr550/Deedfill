@@ -61,7 +61,7 @@ service cloud.firestore {
                'areaSqFtOrSqM', 'wardOrVillage', 'tehsilOrTaluka', 'district', 'state', 'pinCode',
                'considerationAmount', 'marketValue', 'stampDutyAmount', 'registrationFeeAmount',
                'subRegistrarOffice', 'witness1Name', 'witness2Name', 'boundaries', 'plotDetailsJson',
-               'confidenceNotes', 'sourceFileName'
+               'partiesJson', 'confidenceNotes', 'sourceFileName'
              ]) &&
              (!('registrationNumber' in d) || (d.registrationNumber is string && d.registrationNumber.size() <= 120)) &&
              (!('registrationDate' in d) || (d.registrationDate is string && d.registrationDate.size() <= 60)) &&
@@ -100,6 +100,7 @@ service cloud.firestore {
              (!('witness2Name' in d) || (d.witness2Name is string && d.witness2Name.size() <= 200)) &&
              (!('boundaries' in d) || (d.boundaries is string && d.boundaries.size() <= 600)) &&
              (!('plotDetailsJson' in d) || (d.plotDetailsJson is string && d.plotDetailsJson.size() <= 16000)) &&
+             (!('partiesJson' in d) || (d.partiesJson is string && d.partiesJson.size() <= 16000)) &&
              (!('confidenceNotes' in d) || (d.confidenceNotes is string && d.confidenceNotes.size() <= 800)) &&
              (!('sourceFileName' in d) || (d.sourceFileName is string && d.sourceFileName.size() <= 240));
     }

@@ -954,7 +954,28 @@ fun AutoFillBrowserScreen(
                             row.boundaryWest.takeIf { it.isNotBlank() }?.let { Triple("plot_${idx}_w", "$prefix • West (पश्चिम)", it) }
                         )
                     }
-                    flat + plotItems
+                    val extraBuyers = effectiveDeed.parsedBuyers().drop(1).flatMapIndexed { idx, p ->
+                        val labelPrefix = "Buyer ${idx + 2}"
+                        listOfNotNull(
+                            p.name.takeIf { it.isNotBlank() }?.let { Triple("jbuyer_${idx}_name", "$labelPrefix • Name", it) },
+                            p.fatherOrSpouse.takeIf { it.isNotBlank() }?.let { Triple("jbuyer_${idx}_father", "$labelPrefix • Father/Spouse", it) },
+                            p.relation.takeIf { it.isNotBlank() }?.let { Triple("jbuyer_${idx}_rel", "$labelPrefix • Relation", it) },
+                            p.pan.takeIf { it.isNotBlank() }?.let { Triple("jbuyer_${idx}_pan", "$labelPrefix • PAN", it) },
+                            p.mobile.takeIf { it.isNotBlank() }?.let { Triple("jbuyer_${idx}_mob", "$labelPrefix • Mobile", it) },
+                            p.address.takeIf { it.isNotBlank() }?.let { Triple("jbuyer_${idx}_addr", "$labelPrefix • Address", it) }
+                        )
+                    }
+                    val extraSellers = effectiveDeed.parsedSellers().drop(1).flatMapIndexed { idx, p ->
+                        val labelPrefix = "Seller ${idx + 2}"
+                        listOfNotNull(
+                            p.name.takeIf { it.isNotBlank() }?.let { Triple("jseller_${idx}_name", "$labelPrefix • Name", it) },
+                            p.fatherOrSpouse.takeIf { it.isNotBlank() }?.let { Triple("jseller_${idx}_father", "$labelPrefix • Father/Spouse", it) },
+                            p.relation.takeIf { it.isNotBlank() }?.let { Triple("jseller_${idx}_rel", "$labelPrefix • Relation", it) },
+                            p.pan.takeIf { it.isNotBlank() }?.let { Triple("jseller_${idx}_pan", "$labelPrefix • PAN", it) },
+                            p.address.takeIf { it.isNotBlank() }?.let { Triple("jseller_${idx}_addr", "$labelPrefix • Address", it) }
+                        )
+                    }
+                    flat + extraSellers + extraBuyers + plotItems
                 }
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
