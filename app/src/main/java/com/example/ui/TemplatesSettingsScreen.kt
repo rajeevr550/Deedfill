@@ -22,9 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -48,8 +50,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,7 @@ import com.example.data.getActiveAppCheckProviderLabel
 import com.example.data.hasManualAppCheckDebugToken
 import com.example.data.saveManualAppCheckDebugToken
 import com.example.data.testAppCheckToken
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 @Composable
@@ -524,7 +529,9 @@ private fun DebugAppCheckTokenDialog(
     onSaveToken: (String) -> Unit,
     onResetRecaptcha: () -> Unit
 ) {
-    var tokenInput by remember { mutableStateOf("") }
+    val clipboard = LocalClipboardManager.current
+    var tokenInput by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var copiedNotice by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -532,18 +539,45 @@ private fun DebugAppCheckTokenDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Only needed if reCAPTCHA fails on a sideloaded APK. Paste a UUID debug token registered in Firebase Console → App Check.",
+                    text = "Offline OCR works without this. Only if you want Cloud AI on a sideloaded APK, generate/copy this UUID and save it:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = tokenInput,
-                    onValueChange = { tokenInput = it.take(120) },
+                    onValueChange = {
+                        tokenInput = it.take(120)
+                        copiedNotice = false
+                    },
                     label = { Text("Debug Secret UUID") },
                     placeholder = { Text("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(tokenInput.trim()))
+                            copiedNotice = true
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (copiedNotice) "Copied" else "Copy")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            tokenInput = UUID.randomUUID().toString()
+                            copiedNotice = false
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New UUID")
+                    }
+                }
                 if (hasManualToken) {
                     TextButton(onClick = onResetRecaptcha) {
                         Text("Reset to reCAPTCHA Enterprise")

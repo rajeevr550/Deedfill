@@ -9,6 +9,7 @@ import com.example.data.AutoFillResult
 import com.example.data.DeedAiExtractor
 import com.example.data.DeedExtractionInput
 import com.example.data.DeedRepository
+import com.example.data.OnDeviceDeedOcrExtractor
 import com.example.data.PortalPresets
 import com.example.data.PortalTemplate
 import com.example.data.RegisteredDeed
@@ -40,13 +41,17 @@ sealed interface UiState<out T> {
 sealed interface ExtractionState {
     data object Idle : ExtractionState
     data class Working(val statusMessage: String) : ExtractionState
-    data class Error(val message: String) : ExtractionState
+    data class Error(
+        val message: String,
+        val canUseOfflineOcr: Boolean = false
+    ) : ExtractionState
 }
 
 class DeedViewModel(
     private val repository: DeedRepository,
     private val currentUserId: String,
-    private val aiExtractor: DeedAiExtractor = DeedAiExtractor()
+    private val aiExtractor: DeedAiExtractor = DeedAiExtractor(),
+    private val ocrExtractor: OnDeviceDeedOcrExtractor = OnDeviceDeedOcrExtractor()
 ) : ViewModel() {
 
     val deedsState: StateFlow<UiState<List<RegisteredDeed>>> =
@@ -106,11 +111,18 @@ class DeedViewModel(
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events = _events.asSharedFlow()
 
+    private var lastFailedInput: DeedExtractionInput? = null
+
     fun extractDeed(
         context: Context,
         input: DeedExtractionInput,
+        preferOfflineOcr: Boolean = false,
         onExtracted: (RegisteredDeed) -> Unit
     ) {
+        if (preferOfflineOcr) {
+            extractDeedOffline(context, input, onExtracted)
+            return
+        }
         viewModelScope.launch {
             _extractionState.value = ExtractionState.Working("Preparing document...")
             try {
@@ -119,19 +131,23 @@ class DeedViewModel(
                     input = input,
                     onProgress = { msg -> _extractionState.value = ExtractionState.Working(msg) }
                 )
+                lastFailedInput = null
                 _extractionState.value = ExtractionState.Idle
                 _editingDeed.value = deed
                 _selectedDeedForFill.value = deed
                 onExtracted(deed)
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "AI deed extraction timed out", e)
+                lastFailedInput = input
                 _extractionState.value = ExtractionState.Error(
-                    "Reading the deed took too long. Please try uploading fewer or clearer pages."
+                    message = "Reading the deed took too long. You can retry with Offline OCR or upload fewer pages.",
+                    canUseOfflineOcr = true
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI deed extraction failed", e)
+                lastFailedInput = input
                 val appContext = context.applicationContext
                 val fullError = generateSequence<Throwable>(e) { it.cause }
                     .mapNotNull { it.localizedMessage ?: it.message }
@@ -154,11 +170,52 @@ class DeedViewModel(
                     "AI server ne App Check attestation reject kiya ($providerLabel).\n\n" +
                         "Details: $fullError\n" +
                         "Check: $tokenCheck\n\n" +
-                        "Fix: Templates tab → AI & App Check me 'Test Token' check karein, ya abhi 'Enter Manually' se deed save karke Auto-Fill chalayein."
+                        "Abhi niche 'Offline OCR' button dabakar bina cloud AI ke Hindi/English deed scan kar sakte hain, ya 'Enter Manually' use karein."
                 } else {
                     fullError
                 }
-                _extractionState.value = ExtractionState.Error(userMessage)
+                _extractionState.value = ExtractionState.Error(
+                    message = userMessage,
+                    canUseOfflineOcr = true
+                )
+            }
+        }
+    }
+
+    fun retryLastInputWithOfflineOcr(
+        context: Context,
+        onExtracted: (RegisteredDeed) -> Unit
+    ) {
+        val pendingInput = lastFailedInput ?: return
+        extractDeedOffline(context, pendingInput, onExtracted)
+    }
+
+    fun extractDeedOffline(
+        context: Context,
+        input: DeedExtractionInput,
+        onExtracted: (RegisteredDeed) -> Unit
+    ) {
+        viewModelScope.launch {
+            _extractionState.value = ExtractionState.Working("Running offline Hindi/English OCR...")
+            try {
+                val deed = ocrExtractor.extractDeed(
+                    context = context.applicationContext,
+                    input = input,
+                    onProgress = { msg -> _extractionState.value = ExtractionState.Working(msg) }
+                )
+                lastFailedInput = null
+                _extractionState.value = ExtractionState.Idle
+                _editingDeed.value = deed
+                _selectedDeedForFill.value = deed
+                onExtracted(deed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Offline OCR deed extraction failed", e)
+                _extractionState.value = ExtractionState.Error(
+                    message = e.localizedMessage ?: "Offline OCR could not read this document. Try sharper pages or Enter Manually.",
+                    canUseOfflineOcr = false
+                )
             }
         }
     }

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.deedfill.vkrqzm"
     minSdk = 24
     targetSdk = 37
-    versionCode = 14
-    versionName = "2.3"
+    versionCode = 15
+    versionName = "2.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -115,6 +115,7 @@ dependencies {
   implementation(libs.googleid)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.firebase.appcheck.debug)
+  implementation(libs.mlkit.text.recognition.devanagari)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)

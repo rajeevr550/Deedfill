@@ -45,6 +45,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +82,8 @@ import com.example.data.RegisteredDeed
 fun DeedsHomeScreen(
     deedsState: UiState<List<RegisteredDeed>>,
     extractionState: ExtractionState,
-    onUploadPdfOrImage: (DeedExtractionInput) -> Unit,
+    onUploadPdfOrImage: (DeedExtractionInput, Boolean) -> Unit,
+    onRetryWithOfflineOcr: () -> Unit,
     onDismissExtractionError: () -> Unit,
     onManualAdd: () -> Unit,
     onEditDeed: (RegisteredDeed) -> Unit,
@@ -92,6 +94,7 @@ fun DeedsHomeScreen(
     var selectedTypeFilter by remember { mutableStateOf<DeedType?>(null) }
     var showPdfTools by remember { mutableStateOf(false) }
     var showScanner by remember { mutableStateOf(false) }
+    var preferOfflineOcr by remember { mutableStateOf(false) }
 
     if (showPdfTools) {
         PdfToolsSheet(onDismiss = { showPdfTools = false })
@@ -99,7 +102,7 @@ fun DeedsHomeScreen(
     if (showScanner) {
         DocumentScannerSheet(
             onScanWithAi = { uris ->
-                onUploadPdfOrImage(DeedExtractionInput.Images(uris))
+                onUploadPdfOrImage(DeedExtractionInput.Images(uris), preferOfflineOcr)
             },
             onDismiss = { showScanner = false }
         )
@@ -111,9 +114,9 @@ fun DeedsHomeScreen(
         if (uri != null) {
             val mime = context.contentResolver.getType(uri).orEmpty()
             if (mime.startsWith("image/")) {
-                onUploadPdfOrImage(DeedExtractionInput.Images(listOf(uri)))
+                onUploadPdfOrImage(DeedExtractionInput.Images(listOf(uri)), preferOfflineOcr)
             } else {
-                onUploadPdfOrImage(DeedExtractionInput.PdfFile(uri))
+                onUploadPdfOrImage(DeedExtractionInput.PdfFile(uri), preferOfflineOcr)
             }
         }
     }
@@ -122,7 +125,7 @@ fun DeedsHomeScreen(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 6)
     ) { uris ->
         if (uris.isNotEmpty()) {
-            onUploadPdfOrImage(DeedExtractionInput.Images(uris))
+            onUploadPdfOrImage(DeedExtractionInput.Images(uris), preferOfflineOcr)
         }
     }
 
@@ -177,18 +180,28 @@ fun DeedsHomeScreen(
                 title = { Text("Could Not Read Deed") },
                 text = { Text(extractionState.message) },
                 dismissButton = {
-                    TextButton(
-                        onClick = {
-                            onDismissExtractionError()
-                            onManualAdd()
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = {
+                                onDismissExtractionError()
+                                onManualAdd()
+                            }
+                        ) {
+                            Text("Enter Manually")
                         }
-                    ) {
-                        Text("Enter Manually")
+                        TextButton(onClick = onDismissExtractionError) {
+                            Text("OK")
+                        }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = onDismissExtractionError) {
-                        Text("OK")
+                    if (extractionState.canUseOfflineOcr) {
+                        Button(
+                            onClick = onRetryWithOfflineOcr,
+                            modifier = Modifier.testTag("retry_offline_ocr_button")
+                        ) {
+                            Text("Offline OCR")
+                        }
                     }
                 }
             )
@@ -401,6 +414,41 @@ fun DeedsHomeScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text("Photos", maxLines = 1, softWrap = false)
                                 }
+                            }
+
+                            val heroChipColors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+                                labelColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f),
+                                selectedContainerColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLabelColor = MaterialTheme.colorScheme.primary
+                            )
+                            val heroChipBorder = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = false,
+                                borderColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.40f),
+                                selectedBorderColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = !preferOfflineOcr,
+                                    onClick = { preferOfflineOcr = false },
+                                    label = { Text("Cloud AI", maxLines = 1) },
+                                    colors = heroChipColors,
+                                    border = heroChipBorder,
+                                    modifier = Modifier.testTag("mode_cloud_ai_chip")
+                                )
+                                FilterChip(
+                                    selected = preferOfflineOcr,
+                                    onClick = { preferOfflineOcr = true },
+                                    label = { Text("Offline OCR (Device)", maxLines = 1) },
+                                    colors = heroChipColors,
+                                    border = heroChipBorder,
+                                    modifier = Modifier.testTag("mode_offline_ocr_chip")
+                                )
                             }
                         }
                     }

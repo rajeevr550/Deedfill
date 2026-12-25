@@ -266,8 +266,13 @@ private fun DeedFillWorkspace(
                     AppTab.DEEDS -> DeedsHomeScreen(
                         deedsState = deedsState,
                         extractionState = extractionState,
-                        onUploadPdfOrImage = { input ->
-                            viewModel.extractDeed(context, input) {
+                        onUploadPdfOrImage = { input, useOfflineOcr ->
+                            viewModel.extractDeed(context, input, preferOfflineOcr = useOfflineOcr) {
+                                showEditor = true
+                            }
+                        },
+                        onRetryWithOfflineOcr = {
+                            viewModel.retryLastInputWithOfflineOcr(context) {
                                 showEditor = true
                             }
                         },
