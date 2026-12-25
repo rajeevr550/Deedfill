@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AppCheckTokenDiagnostic
 import com.example.data.AutoFillResult
 import com.example.data.DeedAiExtractor
 import com.example.data.DeedExtractionInput
@@ -11,6 +12,8 @@ import com.example.data.DeedRepository
 import com.example.data.PortalPresets
 import com.example.data.PortalTemplate
 import com.example.data.RegisteredDeed
+import com.example.data.getActiveAppCheckProviderLabel
+import com.example.data.testAppCheckToken
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -129,11 +132,31 @@ class DeedViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI deed extraction failed", e)
-                val rawMessage = e.localizedMessage ?: "Could not extract details from this document."
-                val userMessage = if (rawMessage.contains("App Check", ignoreCase = true)) {
-                    "Firebase App Check token invalid hai. Latest APK install karein ya Firebase Console → App Check me debug token register karein. Abhi aap 'Enter Manually' se bhi deed save karke Auto-Fill chala sakte hain."
+                val appContext = context.applicationContext
+                val fullError = generateSequence<Throwable>(e) { it.cause }
+                    .mapNotNull { it.localizedMessage ?: it.message }
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .joinToString(" → ")
+                    .ifBlank { e::class.java.simpleName }
+
+                val isAppCheckError = fullError.contains("App Check", ignoreCase = true) ||
+                    fullError.contains("attest", ignoreCase = true) ||
+                    fullError.contains("403", ignoreCase = true)
+
+                val userMessage = if (isAppCheckError) {
+                    val providerLabel = getActiveAppCheckProviderLabel(appContext)
+                    val tokenCheck = when (val diag = testAppCheckToken(forceRefresh = false)) {
+                        is AppCheckTokenDiagnostic.Valid -> diag.summary
+                        is AppCheckTokenDiagnostic.Failed -> "Token error: ${diag.reason}"
+                    }
+                    "AI server ne App Check attestation reject kiya ($providerLabel).\n\n" +
+                        "Details: $fullError\n" +
+                        "Check: $tokenCheck\n\n" +
+                        "Fix: Templates tab → AI & App Check me 'Test Token' check karein, ya abhi 'Enter Manually' se deed save karke Auto-Fill chalayein."
                 } else {
-                    rawMessage
+                    fullError
                 }
                 _extractionState.value = ExtractionState.Error(userMessage)
             }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Rule
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -43,15 +44,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.data.AppCheckTokenDiagnostic
 import com.example.data.PortalPresets
 import com.example.data.PortalTemplate
+import com.example.data.clearManualAppCheckDebugToken
+import com.example.data.getActiveAppCheckProviderLabel
+import com.example.data.hasManualAppCheckDebugToken
+import com.example.data.saveManualAppCheckDebugToken
+import com.example.data.testAppCheckToken
+import kotlinx.coroutines.launch
 
 @Composable
 fun TemplatesSettingsScreen(
@@ -63,13 +74,48 @@ fun TemplatesSettingsScreen(
     onOpenUrl: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showAddDialog by remember { mutableStateOf(false) }
+    var showDebugTokenDialog by remember { mutableStateOf(false) }
+    var providerLabel by remember { mutableStateOf(getActiveAppCheckProviderLabel(context)) }
+    var hasManualDebugToken by remember { mutableStateOf(hasManualAppCheckDebugToken(context)) }
+    var isTestingAppCheck by remember { mutableStateOf(false) }
+    var appCheckStatusText by remember { mutableStateOf<String?>(null) }
+    var appCheckStatusOk by remember { mutableStateOf<Boolean?>(null) }
 
     if (showAddDialog) {
         AddTemplateDialog(
             onDismiss = { showAddDialog = false },
             onSave = { tpl ->
                 onSaveTemplate(tpl) { showAddDialog = false }
+            }
+        )
+    }
+
+    if (showDebugTokenDialog) {
+        DebugAppCheckTokenDialog(
+            hasManualToken = hasManualDebugToken,
+            onDismiss = { showDebugTokenDialog = false },
+            onSaveToken = { token ->
+                val saved = saveManualAppCheckDebugToken(context, token)
+                providerLabel = getActiveAppCheckProviderLabel(context)
+                hasManualDebugToken = hasManualAppCheckDebugToken(context)
+                appCheckStatusText = if (saved) {
+                    "Manual debug token saved. Close & reopen the app once, then tap 'Test Token'."
+                } else {
+                    "Could not save token."
+                }
+                appCheckStatusOk = if (saved) true else false
+                showDebugTokenDialog = false
+            },
+            onResetRecaptcha = {
+                clearManualAppCheckDebugToken(context)
+                providerLabel = getActiveAppCheckProviderLabel(context)
+                hasManualDebugToken = hasManualAppCheckDebugToken(context)
+                appCheckStatusText = "Reset to reCAPTCHA Enterprise. Reopen app and tap 'Test Token'."
+                appCheckStatusOk = null
+                showDebugTokenDialog = false
             }
         )
     }
@@ -355,8 +401,170 @@ fun TemplatesSettingsScreen(
                     }
                 }
             }
+
+            // AI & App Check Diagnostics Card
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.VerifiedUser,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "AI Extraction & App Check",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Provider: $providerLabel • v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (!appCheckStatusText.isNullOrBlank()) {
+                            val bgColor = when (appCheckStatusOk) {
+                                true -> MaterialTheme.colorScheme.secondaryContainer
+                                false -> MaterialTheme.colorScheme.errorContainer
+                                null -> MaterialTheme.colorScheme.surfaceVariant
+                            }
+                            val fgColor = when (appCheckStatusOk) {
+                                true -> MaterialTheme.colorScheme.onSecondaryContainer
+                                false -> MaterialTheme.colorScheme.onErrorContainer
+                                null -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = bgColor,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = appCheckStatusText.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = fgColor,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (isTestingAppCheck) return@OutlinedButton
+                                    scope.launch {
+                                        isTestingAppCheck = true
+                                        appCheckStatusText = "Checking App Check token..."
+                                        appCheckStatusOk = null
+                                        providerLabel = getActiveAppCheckProviderLabel(context)
+                                        when (val result = testAppCheckToken(forceRefresh = true)) {
+                                            is AppCheckTokenDiagnostic.Valid -> {
+                                                appCheckStatusOk = true
+                                                appCheckStatusText = result.summary
+                                            }
+                                            is AppCheckTokenDiagnostic.Failed -> {
+                                                appCheckStatusOk = false
+                                                appCheckStatusText = result.reason
+                                            }
+                                        }
+                                        isTestingAppCheck = false
+                                    }
+                                },
+                                enabled = !isTestingAppCheck,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("test_appcheck_button")
+                            ) {
+                                if (isTestingAppCheck) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text("Test Token")
+                            }
+
+                            if (BuildConfig.DEBUG) {
+                                TextButton(
+                                    onClick = { showDebugTokenDialog = true },
+                                    modifier = Modifier.testTag("manage_debug_token_button")
+                                ) {
+                                    Text(if (hasManualDebugToken) "Edit Debug Token" else "Debug Token")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun DebugAppCheckTokenDialog(
+    hasManualToken: Boolean,
+    onDismiss: () -> Unit,
+    onSaveToken: (String) -> Unit,
+    onResetRecaptcha: () -> Unit
+) {
+    var tokenInput by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("App Check Debug Token") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Only needed if reCAPTCHA fails on a sideloaded APK. Paste a UUID debug token registered in Firebase Console → App Check.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = { tokenInput = it.take(120) },
+                    label = { Text("Debug Secret UUID") },
+                    placeholder = { Text("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (hasManualToken) {
+                    TextButton(onClick = onResetRecaptcha) {
+                        Text("Reset to reCAPTCHA Enterprise")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSaveToken(tokenInput) },
+                enabled = tokenInput.trim().length >= 8
+            ) {
+                Text("Save Token")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable
